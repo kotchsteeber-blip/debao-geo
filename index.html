@@ -19,7 +19,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
 .header-actions{display:flex;align-items:center;gap:10px}
 .store-switch{display:flex;background:rgba(255,255,255,.12);border-radius:20px;overflow:hidden}
 .store-switch button{padding:6px 16px;border:none;background:transparent;color:rgba(255,255,255,.7);font-size:13px;cursor:pointer;transition:.2s;white-space:nowrap}
-.store-switch button.active{background:var(--gold);color:var(--navy);font-weight:600}
+.store-switch button.active{background:var(--gold);color:var(--navy);font-weight:600;box-shadow:0 2px 8px rgba(212,175,55,.4)}
 .btn-icon{width:36px;height:36px;border:none;background:rgba(255,255,255,.15);color:#fff;border-radius:50%;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;transition:.2s}
 .btn-icon:hover{background:rgba(255,255,255,.25)}
 .btn-icon-text{padding:6px 14px;border:none;background:rgba(255,255,255,.15);color:#fff;border-radius:20px;cursor:pointer;font-size:13px;transition:.2s;white-space:nowrap}
@@ -57,8 +57,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
 .competitor-card .comp-checkbox{width:18px;height:18px;border:2px solid var(--border);border-radius:4px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:11px;transition:.2s}
 .competitor-card.selected .comp-checkbox{background:var(--navy);border-color:var(--navy);color:#fff}
 .competitor-info{flex:1;min-width:0}
-.competitor-info .comp-name{font-size:13px;font-weight:600;color:var(--navy)}
-.competitor-info .comp-meta{font-size:11px;color:var(--text-light);margin-top:2px}
+.competitor-info .comp-name{font-size:13px;font-weight:600;color:var(--navy);word-wrap:break-word;line-height:1.4}
+.competitor-info .comp-meta{font-size:11px;color:var(--text-light);margin-top:2px;word-wrap:break-word;line-height:1.5}
 .competitor-card .comp-tags{display:flex;gap:4px;flex-wrap:wrap}
 .comp-tag{font-size:10px;padding:2px 6px;background:var(--gold-light);color:var(--navy);border-radius:8px;white-space:nowrap}
 .comp-actions{display:flex;gap:4px;flex-shrink:0}
@@ -1361,14 +1361,17 @@ function openCompetitorImport() {
   document.getElementById('competitorImportModal').classList.add('show');
 }
 function importCompetitors() {
-  const text = document.getElementById('compImportText').value.trim();
-  if (!text) { showToast('⚠️ 请粘贴竞品资料'); return; }
+  const raw = document.getElementById('compImportText').value.trim();
+  if (!raw) { showToast('⚠️ 请粘贴竞品资料'); return; }
+  // 归一化换行符（兼容WPS/Windows的\r\n和Mac的\r）
+  const text = raw.replace(/\r\n?/g, '\n').trim();
   const store = STORES[currentStore];
-  // 用 ## 分割不同竞品
-  const blocks = text.split(/\n##\s+/).filter(Boolean);
+  // 用 ## 分割不同竞品（支持开头带 ## 的情况）
+  const blocks = text.split(/\n##\s+/).map(s => s.trim()).filter(Boolean);
+  // 如果文本以 ## 开头，第一个块就是第一个竞品（已包含##）
   let count = 0;
   blocks.forEach(block => {
-    const lines = block.split('\n').filter(Boolean);
+    const lines = block.split('\n').map(s => s.trim()).filter(Boolean);
     const name = lines[0].replace(/^##\s*/, '').trim();
     if (!name) return;
     const comp = { id: 'comp_' + Date.now() + '_' + Math.random().toString(36).slice(2,6), name, fullName:'', priceRange:'', tags:[], strengths:[], weaknesses:[], address:'', notes:'' };
@@ -1475,13 +1478,15 @@ function openKnowledgeImport() {
   document.getElementById('knowledgeImportModal').classList.add('show');
 }
 function importKnowledge() {
-  const text = document.getElementById('kwImportText').value.trim();
-  if (!text) { showToast('⚠️ 请粘贴知识条目'); return; }
+  const raw = document.getElementById('kwImportText').value.trim();
+  if (!raw) { showToast('⚠️ 请粘贴知识条目'); return; }
+  // 归一化换行符（兼容WPS/Windows的\r\n和Mac的\r）
+  const text = raw.replace(/\r\n?/g, '\n').trim();
   const store = STORES[currentStore];
-  const blocks = text.split(/\n##\s+/).filter(Boolean);
+  const blocks = text.split(/\n##\s+/).map(s => s.trim()).filter(Boolean);
   let count = 0;
   blocks.forEach(block => {
-    const lines = block.split('\n').filter(Boolean);
+    const lines = block.split('\n').map(s => s.trim()).filter(Boolean);
     const title = lines[0].replace(/^##\s*/, '').trim();
     if (!title) return;
     const kw = { id: 'kw_' + Date.now() + '_' + Math.random().toString(36).slice(2,6), title, category:'亮点', content:'', tags:[], createdAt: new Date().toISOString().slice(0,10) };
