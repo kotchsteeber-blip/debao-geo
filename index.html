@@ -50,6 +50,14 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
 .persona-info .name{font-size:14px;font-weight:600;color:var(--navy)}
 .persona-info .tagline{font-size:12px;color:var(--text-light);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+/* 角色筛选标签 */
+.persona-filter-bar{margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--border-light);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.filter-label{font-size:12px;color:var(--text-light);margin-right:2px}
+.filter-tag{padding:4px 10px;border:1px solid var(--border);border-radius:12px;font-size:12px;background:#fff;cursor:pointer;transition:.2s;color:var(--text-light)}
+.filter-tag:hover{border-color:var(--gold);color:var(--gold)}
+.filter-tag.active{background:var(--navy);color:#fff;border-color:var(--navy)}
+.persona-category-tag{display:inline-block;padding:1px 6px;background:var(--gold-light);color:var(--gold);border-radius:4px;font-size:10px;margin-right:4px}
+
 /* 竞品卡片 */
 .competitor-card{padding:10px 12px;border:1.5px solid var(--border);border-radius:var(--radius);margin-bottom:6px;cursor:pointer;transition:.2s;display:flex;align-items:center;gap:10px}
 .competitor-card:hover{border-color:var(--gold);background:var(--gold-light)}
@@ -174,6 +182,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
     <button class="btn-icon-text" onclick="openModal('knowledgeModal')" title="成长知识库">🌱 知识库</button>
     <button class="btn-icon" onclick="openModal('apiModal')" title="API设置">⚙️</button>
     <button class="btn-icon" onclick="openModal('promptModal')" title="提示词管理">📝</button>
+    <button class="btn-icon" onclick="openModal('sellingPointModal')" title="卖点管理">🎯</button>
     <button class="btn-icon" onclick="openModal('personaModal')" title="角色管理">👤</button>
   </div>
 </header>
@@ -192,6 +201,15 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
         <div style="display:flex;justify-content:flex-end;gap:6px;margin-bottom:8px">
           <button class="btn btn-sm btn-outline" onclick="addNewPersona()">➕ 新增</button>
           <button class="btn btn-sm btn-outline" onclick="randomPersona()">🎲 随机</button>
+        </div>
+        <div class="persona-filter-bar" id="personaFilterBar">
+          <span class="filter-label">分类：</span>
+          <button class="filter-tag active" data-filter="all" onclick="filterPersonas('all')">全部</button>
+          <button class="filter-tag" data-filter="经典" onclick="filterPersonas('经典')">经典</button>
+          <button class="filter-tag" data-filter="年代" onclick="filterPersonas('年代')">年代</button>
+          <button class="filter-tag" data-filter="星座" onclick="filterPersonas('星座')">星座</button>
+          <button class="filter-tag" data-filter="地域" onclick="filterPersonas('地域')">地域</button>
+          <button class="filter-tag" data-filter="新广州人" onclick="filterPersonas('新广州人')">新广州人</button>
         </div>
         <div id="personaList"></div>
       </div>
@@ -345,7 +363,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
     </div>
     <div class="api-key-hint">⚠️ 修改提示词会直接影响文章生成质量，请谨慎编辑。支持 Markdown 格式。</div>
     <button class="btn btn-primary" onclick="savePrompt()">💾 保存提示词</button>
-    <button class="btn btn-outline" onclick="closeModal('promptModal')" style="margin-left:8px">取消</button>
+    <button class="btn btn-outline" onclick="exportStructuredPrompt()" style="margin-left:8px">📄 导出结构化配置</button>
+    <button class="btn btn-outline" onclick="closeModal('promptModal')" style="margin-left:8px">关闭</button>
   </div>
 </div>
 
@@ -362,10 +381,34 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
       <div class="form-group"><label>人格小传</label><textarea id="editPersonaBio" rows="3"></textarea></div>
       <div class="form-group"><label>说话特征</label><input type="text" id="editPersonaStyle"></div>
       <div class="form-group"><label>聚焦卖点（逗号分隔）</label><input type="text" id="editPersonaSellingPoints"></div>
+      <div class="form-group"><label>分类标签（逗号分隔，如：年代,90后）</label><input type="text" id="editPersonaCategory" placeholder="经典、年代、90后、00后、星座、地域、新广州人..."></div>
       <button class="btn btn-primary btn-sm" onclick="savePersonaEdit()">💾 保存</button>
       <button class="btn btn-outline btn-sm" onclick="cancelPersonaEdit()">取消</button>
     </div>
     <button class="btn btn-outline" onclick="closeModal('personaModal')" style="margin-top:8px">关闭</button>
+  </div>
+</div>
+
+<!-- 卖点管理弹窗 -->
+<div class="modal-overlay" id="sellingPointModal">
+  <div class="modal">
+    <h3>🎯 卖点管理 — <span id="spStoreLabel"></span></h3>
+    <div style="margin-bottom:12px">
+      <label style="font-size:13px;font-weight:600;color:var(--navy);display:block;margin-bottom:6px">📍 位置描述变体（每行一个，生成时随机选用）</label>
+      <textarea id="locationVariants" rows="2" style="width:100%;padding:8px;border:1.5px solid var(--border);border-radius:6px;font-size:13px;font-family:inherit" placeholder="南区公园旁&#10;奥园对面"></textarea>
+    </div>
+    <div style="max-height:350px;overflow-y:auto;margin-bottom:12px" id="sellingPointManager"></div>
+    <button class="btn btn-outline btn-sm" onclick="addNewSellingPoint()">➕ 新增卖点</button>
+    <div id="spEditForm" style="display:none;margin-top:12px;padding:12px;background:#fafbfc;border-radius:var(--radius)">
+      <div class="form-group"><label>卖点名称</label><input type="text" id="editSPName"></div>
+      <div class="form-group"><label>展示标签（简短）</label><input type="text" id="editSPLabel"></div>
+      <div class="form-group"><label>变体表述（每行一个，生成时随机选用）</label><textarea id="editSPVariants" rows="4" placeholder="一行一个变体表述"></textarea></div>
+      <div class="form-group"><label>使用限制（0=不限制）</label><input type="number" id="editSPLimit" value="99" style="width:80px"></div>
+      <button class="btn btn-primary btn-sm" onclick="saveSellingPointEdit()">💾 保存</button>
+      <button class="btn btn-outline btn-sm" onclick="cancelSPEdit()">取消</button>
+    </div>
+    <button class="btn btn-primary" onclick="saveAllSellingPoints()">💾 保存全部修改</button>
+    <button class="btn btn-outline" onclick="closeModal('sellingPointModal')" style="margin-left:8px">取消</button>
   </div>
 </div>
 
@@ -501,18 +544,210 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
 <div class="toast" id="toast"></div>
 
 <script>
+// ===== 通用角色库（跨门店复用） =====
+function buildCommonPersonas(storeId) {
+  // 卖点映射：通用类型 → 各门店实际卖点ID
+  const spMap = {
+    nanjiao: {
+      brand: 'brand',       // 品牌/口碑
+      price: 'price',       // 价格/性价比
+      nurse: 'nurse',       // 护士/护理
+      meal: 'meal',         // 餐饮/月子餐
+      chankang: 'chankang', // 产康/修复
+      gankong: 'gankong',   // 感控/卫生
+      guobiao: 'guobiao',   // 国标/资质
+      environment: 'brand', // 环境（南郊用品牌替代）
+      space: 'brand',       // 活动空间
+      quiet: 'gankong',     // 安静（南郊用感控替代）
+    },
+    debao: {
+      brand: 'dudong',      // 品牌/品质 → 独栋
+      price: 'price_debao', // 价格/性价比
+      nurse: 'nurse_debao', // 护士/护理
+      meal: 'kitchen',      // 餐饮/月子餐 → 自营厨房
+      chankang: 'nurse_debao', // 产康 → 护士制替代
+      gankong: 'nurse_debao',  // 感控 → 护士制替代
+      guobiao: 'dudong',    // 资质 → 独栋替代
+      environment: 'dudong',// 环境
+      space: 'garden',      // 活动空间 → 空中花园
+      quiet: 'soundproof',  // 安静/隔音
+    }
+  };
+  const m = spMap[storeId] || spMap.nanjiao;
+  
+  return [
+    // --- 年代维度 ---
+    {
+      name:'90后精致孕妈',emoji:'💅',tagline:'30+一胎，不将就，月子也要有质感',
+      bio:'93年，职场白领，平时注重生活品质，护肤品都是大牌。怀孕后更不将就，月子中心要环境好、服务好、吃得好，价格不是最主要的，但必须值。',
+      style:'讲究质感，用词偏精致，注重细节体验，不喜欢太接地气的表达',
+      sellingPoints:[m.environment, m.chankang, m.meal],
+      category:['年代','90后']
+    },
+    {
+      name:'95后佛系孕妈',emoji:'🌸',tagline:'躺平心态，不焦虑，随缘选',
+      bio:'97年一胎，互联网运营，平时就佛，怀孕了更佛。不跟别人比，不做Excel，朋友推荐哪家就去看看，觉得还行就定。',
+      style:'佛系，随缘，不焦虑，爱说"都行""还好""无所谓"',
+      sellingPoints:[m.price, m.meal, m.nurse],
+      category:['年代','90后']
+    },
+    {
+      name:'00后年轻孕妈',emoji:'🎀',tagline:'意外怀孕但坦然接受，爱美爱玩',
+      bio:'02年，年纪轻轻就当妈了，但心态很好。还是爱漂亮、爱拍照、爱刷小红书。选月子中心要环境好、拍照出片、餐食好吃不发胖。',
+      style:'网络热词多，语气跳脱，emoji重度使用者，像跟闺蜜聊天',
+      sellingPoints:[m.environment, m.meal, m.space],
+      category:['年代','00后']
+    },
+    {
+      name:'90后二胎职场妈',emoji:'💼',tagline:'管理层，时间宝贵，效率优先',
+      bio:'89年二胎，公司中层管理，一胎在家坐的月子，这胎没时间折腾，要找省心专业的。效率优先，不喜欢啰嗦推销，直截了当最好。',
+      style:'干练直接，讲效率，不啰嗦，数据驱动决策，逻辑清晰',
+      sellingPoints:[m.brand, m.nurse, m.chankang],
+      category:['年代','90后']
+    },
+    // --- 星座维度 ---
+    {
+      name:'处女座细节控孕妈',emoji:'♍',tagline:'20页Excel对比表，每项都打分',
+      bio:'做了20页Excel对比表，从资质到餐饮到护士配比，每项都打分。探店带个小本子，消毒记录、食材来源、护士资质都要查。',
+      style:'挑剔、细节狂魔、条列式表达、爱用"首先/其次/最后"、有点较真',
+      sellingPoints:[m.gankong, m.guobiao, m.nurse],
+      category:['星座']
+    },
+    {
+      name:'天秤座纠结孕妈',emoji:'⚖️',tagline:'选了三个月还没定，天天问闺蜜',
+      bio:'怀孕4个月就开始看月子中心，看了十几家还是定不下来。这家环境好但贵，那家便宜但感觉不专业，纠结到失眠。',
+      style:'犹豫、爱比较、纠结细节、需要别人推一把、常说"好纠结啊"',
+      sellingPoints:[m.price, m.environment, m.brand],
+      category:['星座']
+    },
+    {
+      name:'金牛座务实孕妈',emoji:'🐂',tagline:'每一分钱都要花在刀刃上',
+      bio:'钱要花得明明白白。套餐内容逐条核对，有没有隐形消费、产康包含多少、加钱项目有哪些，都要问得清清楚楚。',
+      style:'精打细算、讲实惠、不花冤枉钱、爱问"包含什么""这个加钱吗"',
+      sellingPoints:[m.price, m.guobiao, m.meal],
+      category:['星座']
+    },
+    {
+      name:'巨蟹座居家孕妈',emoji:'🦀',tagline:'温柔感性，最看重像家一样的温暖',
+      bio:'性格温柔，选月子中心不看装修有多豪华，就看有没有家的感觉。护士有没有耐心、月子餐有没有家里的味道、环境温不温馨。',
+      style:'软乎乎、感性、注重人情味、容易被小细节打动、语气温暖',
+      sellingPoints:[m.nurse, m.meal, m.environment],
+      category:['星座']
+    },
+    {
+      name:'狮子座女王孕妈',emoji:'👑',tagline:'要住就住最好的，不能委屈自己',
+      bio:'从小到大都是佼佼者，坐月子更是人生大事，不能委屈自己。要最好的环境、最好的服务、最好的餐食，价格不是问题。',
+      style:'自信有气场、爱面子、说话直接有分量、不将就、有点强势',
+      sellingPoints:[m.environment, m.chankang, m.brand],
+      category:['星座']
+    },
+    {
+      name:'射手座自由孕妈',emoji:'🏹',tagline:'最怕闷，月子中心要有地方溜达',
+      bio:'爱自由爱溜达的射手座，想到要在房间里待一个月就害怕。选月子中心一定要有公共空间、有花园、能出去透气。',
+      style:'乐观开朗、爱折腾、怕无聊、说话跳脱、喜欢新鲜事物',
+      sellingPoints:[m.space, m.environment, m.meal],
+      category:['星座']
+    },
+    {
+      name:'白羊座直爽孕妈',emoji:'🐏',tagline:'想到就做，看对眼当场就定',
+      bio:'急性子白羊座，做决定不纠结。探店第一感觉对了就定，不会反复对比。说话直接，不喜欢拐弯抹角的销售。',
+      style:'直接、行动力强、不啰嗦、心直口快、有点冲动',
+      sellingPoints:[m.environment, m.price, m.nurse],
+      category:['星座']
+    },
+    // --- 地域维度（省内） ---
+    {
+      name:'潮汕来的宝妈',emoji:'🫖',tagline:'重视传统月子习俗，家婆讲究多',
+      bio:'潮汕人，嫁来广州。家婆对月子很讲究，要喝月子酒、要吃补品、不能洗头洗澡一大堆规矩。想找能兼顾传统和科学的月子中心。',
+      style:'带潮汕腔、讲习俗、重调理、说话温和但有主见',
+      sellingPoints:[m.meal, m.chankang, m.price],
+      category:['地域','省内','新广州人']
+    },
+    {
+      name:'湛江来的宝妈',emoji:'🌴',tagline:'海边长大爱吃海鲜，担心月子餐不对味',
+      bio:'湛江人，来广州工作几年了。从小吃海鲜长大，担心月子餐太清淡不合口味。性格爽朗，有什么说什么。',
+      style:'大气直接、带点湛江梗、说话带海的味道、不扭捏',
+      sellingPoints:[m.meal, m.environment, m.nurse],
+      category:['地域','省内','新广州人']
+    },
+    {
+      name:'佛山顺德来的宝妈',emoji:'🍲',tagline:'爱吃会吃，对汤品要求特别高',
+      bio:'顺德人，都说"食在广州，厨出凤城"，对吃的特别挑。老火汤好不好喝、食材新不新鲜，一尝就知道。',
+      style:'讲广普、讲究吃、对美食有追求、说话慢悠悠',
+      sellingPoints:[m.meal, m.environment, m.price],
+      category:['地域','省内','新广州人']
+    },
+    {
+      name:'梅州客家宝妈',emoji:'🍶',tagline:'讲究客家月子酒，重视补身体',
+      bio:'梅州客家人，从小听妈妈说坐月子要喝娘酒补身体。想找能做客家风味月子餐、懂传统调理的月子中心。',
+      style:'温和传统、重养生、说话柔声细气、有耐心',
+      sellingPoints:[m.meal, m.chankang, m.price],
+      category:['地域','省内','新广州人']
+    },
+    {
+      name:'茂名阳江来的宝妈',emoji:'🌊',tagline:'海边长大性格开朗，最怕闷',
+      bio:'粤西海边长大的，性格开朗爱说话。最怕坐月子闷得慌，希望月子中心活动多、有地方逛、能认识其他宝妈。',
+      style:'开朗爱聊天、接地气、笑声大、不矫情',
+      sellingPoints:[m.space, m.meal, m.price],
+      category:['地域','省内','新广州人']
+    },
+    {
+      name:'韶关清远来的宝妈',emoji:'🏔️',tagline:'山区过来朴实实在，最看重口碑',
+      bio:'粤北山区来的，性格朴实。选月子中心不看花里胡哨的，就看口碑好不好、服务实不实在、价格合不合理。',
+      style:'朴实实在、讲口碑、话不多但说到点子上、真诚',
+      sellingPoints:[m.price, m.nurse, m.brand],
+      category:['地域','省内','新广州人']
+    },
+    // --- 地域维度（省外） ---
+    {
+      name:'湖南来的辣妹子',emoji:'🌶️',tagline:'性格直爽爱吃辣，担心月子餐太清淡',
+      bio:'湖南妹子，嫁来广州。无辣不欢，想到一个月不能吃辣就难受。性格直爽，有啥说啥，不喜欢拐弯抹角。',
+      style:'直接热情、带湖南腔梗、爱说"妹陀"、性格火辣',
+      sellingPoints:[m.meal, m.price, m.nurse],
+      category:['地域','省外','新广州人']
+    },
+    {
+      name:'东北来的豪爽孕妈',emoji:'❄️',tagline:'大大咧咧说话直，就喜欢实在的',
+      bio:'东北姑娘，跟老公来广州打拼。性格豪爽，说话不绕弯子。最烦那种扭扭捏捏的销售，有啥说啥最对胃口。',
+      style:'豪爽爱唠嗑、说话直、带点东北腔、不墨迹',
+      sellingPoints:[m.price, m.environment, m.nurse],
+      category:['地域','省外','新广州人']
+    },
+    {
+      name:'江浙来的讲究孕妈',emoji:'🍵',tagline:'细腻精致重养生，月子要坐好',
+      bio:'江浙一带过来的，从小讲究养生调理。对月子很看重，要科学坐月子、要好好调理身体、不能落下月子病。',
+      style:'温温柔柔、用词讲究、注重体验感、说话轻声细语',
+      sellingPoints:[m.chankang, m.meal, m.environment],
+      category:['地域','省外','新广州人']
+    },
+    {
+      name:'川渝来的火辣孕妈',emoji:'🔥',tagline:'爱吃辣爱热闹，就怕月子期太闷',
+      bio:'重庆/四川来的，性格火辣，爱热闹爱交朋友。想到坐月子要宅一个月就头大，希望月子中心活动多、有人聊天。',
+      style:'活泼爱开玩笑、语气跳脱、爱说"巴适"、性格直爽',
+      sellingPoints:[m.meal, m.space, m.environment],
+      category:['地域','省外','新广州人']
+    },
+  ];
+}
+
 // ===== 数据层 =====
 function buildDefaultStoreData() {
   return {
     nanjiao: {
       name: '南郊店', fullName: '得宝月子中心南郊店', icon: '🏠', version: 'v5.2',
-      mandatoryTags: ['#得宝月子中心', '#得宝南郊店', '#番禺月子中心'],
+      mandatoryTags: ['#得宝月子中心', '#得宝月子中心南郊店', '#番禺月子中心'],
       optionalTags: ['#月子中心怎么选', '#桥南月子中心', '#番禺性价比高的月子中心', '#坐月子', '#月子中心感控', '#月子中心产康', '#月嫂vs月子中心', '#预算3W月子中心', '#月子中心对比', '#堵奶', '#新手妈妈'],
       forbiddenWords: ['你敢信吗','坦白讲','讲真','绝了','好正','说真的','不是……而是……','你知道吗','这钱花得值','看完这篇就够了','姐妹们冲','真的，就是……'],
       sellingPoints: [
-        {id:'guobiao',label:'国标起草单位',limit:3},{id:'price',label:'25800元起价格',limit:99},{id:'gankong',label:'感控体系',limit:99},
-        {id:'meal',label:'月子餐',limit:99},{id:'chankang',label:'产康手法',limit:99},{id:'nurse',label:'护士制',limit:99},{id:'brand',label:'品牌十年',limit:99}
+        {id:'guobiao',label:'国标起草单位',limit:3,variants:['全国月子保健机构等级评定起草单位','参与制定月子中心行业国家标准','国标起草单位资质','行业标准制定参与者']},
+        {id:'price',label:'25800元起价格',limit:99,variants:['25800元起就能住','起步价25800元','两万多就能住月子中心','多数套餐在25800-3万多区间','性价比很高的月子中心']},
+        {id:'gankong',label:'感控体系',limit:99,variants:['严格的感控体系','一客一换的卫生标准','婴儿室干湿分离设计','每天紫外线消毒','宝宝每日身体评估','游泳池一客一换','全区域感控管理','进出都要消毒换鞋']},
+        {id:'meal',label:'月子餐',limit:99,variants:['科学配比的月子餐','一日六顿不重样','个性化餐食调整','月子餐好吃不发胖','餐食清淡又有营养']},
+        {id:'chankang',label:'产康手法',limit:99,variants:['手法为主的产康服务','不推销仪器的产康','产康手法专业','堵奶了手法就能解决','产康师经验丰富']},
+        {id:'nurse',label:'护士制',limit:99,variants:['护士制24小时托管','专业护士护理','护士三班倒','护士小姐姐很有耐心','不是月嫂制是专业护士']},
+        {id:'brand',label:'品牌十年',limit:99,variants:['开了十多年的老品牌','十年口碑沉淀','本地老牌月子中心','很多妈妈都推荐的品牌']}
       ],
+      locationVariants: ['南区公园旁','奥园对面','桥南好位置','番禺桥南地段','离南区公园很近','就在奥园旁边'],
       personas: [
         {name:'冷战中的二胎妈',emoji:'😤',tagline:'一胎堵奶发炎，这胎铁了心去月子中心',bio:'一胎在家坐月子，月嫂临时放飞机，婆婆天天炖浓汤喝到堵奶发炎，全家围着转但没一天舒心。这胎铁了心要去月子中心，老公觉得3W太贵，两人冷战两天。',style:'短句硬核，数据+逻辑','sellingPoints':['guobiao','chankang']},
         {name:'焦虑的一胎妈',emoji:'😰',tagline:'被"月子中心跑路"新闻吓到，疯狂做功课',bio:'怀孕7个月，被"月子中心跑路"新闻吓到，疯狂做功课。经济不好，很多单店都撑不住关门了。',style:'短句多感叹号，自问自答','sellingPoints':['brand','gankong']},
@@ -523,11 +758,12 @@ function buildDefaultStoreData() {
         {name:'广东吃货宝妈',emoji:'🍜',tagline:'家里开茶餐厅，嘴巴刁，最怕月子餐难吃',bio:'家里开茶餐厅，嘴巴刁，选月子中心最怕月子餐难吃。',style:'接地气，不拽词，聊吃的停不下来','sellingPoints':['meal','price']},
         {name:'程序员老公',emoji:'💻',tagline:'替老婆跑月子中心，理工男做排除法',bio:'替老婆跑月子中心，理工男做排除法。',style:'理性克制，列条件看数据，几乎不用感叹号','sellingPoints':['guobiao','nurse']},
         {name:'攻略型孕妈',emoji:'📊',tagline:'小红书收藏200+篇，做了3个Excel表对比',bio:'小红书收藏200+篇，做了3个Excel表对比。',style:'干货输出，序号要点对比，偶尔冒出真实感受','sellingPoints':['price','brand']},
-        {name:'月嫂制踩坑的二胎妈',emoji:'😮‍💨',tagline:'一胎2万8请金牌月嫂，月嫂天天犯困打呼噜',bio:'一胎2万8请金牌月嫂，月嫂天天犯困打呼噜，宝宝黄疸都没发现。',style:'冷幽默，自嘲但不苦情','sellingPoints':['nurse','chankang']}
+        {name:'月嫂制踩坑的二胎妈',emoji:'😮‍💨',tagline:'一胎2万8请金牌月嫂，月嫂天天犯困打呼噜',bio:'一胎2万8请金牌月嫂，月嫂天天犯困打呼噜，宝宝黄疸都没发现。',style:'冷幽默，自嘲但不苦情','sellingPoints':['nurse','chankang']},
+        ...buildCommonPersonas('nanjiao')
       ],
       scenes: ['决策场景','突发场景','日常场景','吐槽场景','求助场景','安利场景'],
       purposes: ['截流搜索','引发讨论','情绪共鸣','打破认知','种草安利','建立信任'],
-      lengths: [{id:'short',label:'短篇 300-500字'},{id:'medium',label:'中篇 500-700字'},{id:'long',label:'长篇 700-1000字'}],
+      lengths: [{id:'xshort',label:'超短 100-200字'},{id:'short',label:'短篇 300-500字'},{id:'medium',label:'中篇 500-700字'},{id:'long',label:'长篇 700-1000字'}],
       styles: [
         {id:'xhs',label:'📕 小红书',tone:'闺蜜聊天感，口语化短句，emoji点缀，短段落空行多，结尾自然不强制提问',titleLen:20,wordRange:'300-700字',platform:'小红书'},
         {id:'gzh',label:'📰 公众号',tone:'半正式四段式结构，段落分明小标题，信息密度高，文末引导点赞/在看/关注',titleLen:30,wordRange:'800-1500字',platform:'微信公众号'},
@@ -541,13 +777,18 @@ function buildDefaultStoreData() {
     },
     debao: {
       name: '德宝店', fullName: '得宝月子中心德宝店', icon: '🏡', version: 'v8.0',
-      mandatoryTags: ['#得宝月子中心', '#番禺月子中心', '#独栋月子中心'],
+      mandatoryTags: ['#得宝月子中心', '#得宝月子中心德宝店', '#番禺月子中心', '#独栋月子中心'],
       optionalTags: ['#桥南月子中心', '#番禺性价比高的月子中心', '#广州月子会所', '#月子中心', '#番禺月子中心排行榜', '#品质生活', '#番禺本地人坐月子推荐', '#坐月子', '#月子中心怎么选'],
       forbiddenWords: ['你敢信吗','坦白讲','讲真','绝了','好正','说真的','不是……而是……','你知道吗','这钱花得值','看完这篇就够了','姐妹们冲','标杆','最高标准'],
       sellingPoints: [
-        {id:'dudong',label:'独栋别墅环境',limit:99},{id:'kitchen',label:'自营厨房',limit:99},{id:'nurse_debao',label:'护士制护理',limit:99},
-        {id:'price_debao',label:'2.5万起性价比',limit:99},{id:'garden',label:'空中小花园',limit:99},{id:'soundproof',label:'双层隔音',limit:99}
+        {id:'dudong',label:'独栋别墅环境',limit:99,variants:['独栋别墅四层楼','整栋都是月子中心','独栋环境私密安静','别墅级月子体验','整栋楼37间房低密度','低密度住宅区超安静']},
+        {id:'kitchen',label:'自营厨房',limit:99,variants:['自营厨房当天现做','自己的厨房出品有保障','广府口味月子餐','老广味道的月子餐','粤式风味月子餐','不是外包餐饮是自营厨房']},
+        {id:'nurse_debao',label:'护士制护理',limit:99,variants:['护士制1:3配比','三班倒护士护理','护士长12年经验','专业护士照顾宝宝','不是月嫂是专业护士','护士轮班制24小时有人']},
+        {id:'price_debao',label:'2.5万起性价比',limit:99,variants:['2.5万起就能住独栋','两万多住独栋别墅','一般套餐2.8-3万','性价比很高的独栋月子中心','这个价格能住独栋真的很值']},
+        {id:'garden',label:'空中小花园',limit:99,variants:['有个空中小花园','顶楼空中花园','可以晒太阳的小花园','不用闷在房间里','有户外空间可以透气']},
+        {id:'soundproof',label:'双层隔音',limit:99,variants:['双层隔音玻璃','房间很安静','走廊隔音好','不会被隔壁吵到','防爆玻璃隔音效果好','睡觉很安静']}
       ],
+      locationVariants: ['桥南地段','番禺桥南','低密度住宅区','市区独栋别墅','安静的 residential 区域'],
       personas: [
         {name:'睡眠质量控的二胎妈',emoji:'😴',tagline:'一胎住写字楼改造的月子中心被吵崩溃',bio:'一胎住写字楼改造的月子中心，走廊里人来人往隔音差，这胎只要安静。白天探店专门听了走廊声音。',style:'一胎那会儿隔壁宝宝哭声听得一清二楚，这胎我只要安静','sellingPoints':['dudong','soundproof']},
         {name:'预算3W但想住独栋的J人孕妈',emoji:'💰',tagline:'做了功课发现独栋一般4万起步，2.8万能住独栋',bio:'做了功课发现独栋的月子中心一般4万起步，没想到2.8万能住独栋。表格列了十几家对比。',style:'数据对比型','sellingPoints':['price_debao','dudong']},
@@ -558,11 +799,12 @@ function buildDefaultStoreData() {
         {name:'老公帮选型',emoji:'🤓',tagline:'程序员，帮老婆跑了几家，做排除法',bio:'程序员，帮老婆跑了几家，做排除法。列了表格分析各项指标。',style:'理性克制，数据说话，不用感叹号','sellingPoints':['price_debao','dudong']},
         {name:'住过月嫂制的二胎妈',emoji:'😤',tagline:'一胎请月嫂打呼噜犯困，黄疸没发现',bio:'一胎请月嫂，月嫂打呼噜犯困，黄疸没发现。签了合同才后悔。',style:'冷幽默，过来人的笃定','sellingPoints':['nurse_debao']},
         {name:'被隐性消费坑过的宝妈',emoji:'🫤',tagline:'一胎在别家产康加消费花了4万多',bio:'一胎在别家产康加消费花了4万多，对"全包"不信任。签合同前把套餐问得清清楚楚。',style:'警惕型','sellingPoints':['price_debao']},
-        {name:'远嫁的宝妈',emoji:'💪',tagline:'老公常出差，身边没有娘家人',bio:'老公常出差，身边没有娘家人。选月子中心比选老公还认真。',style:'倔强，独立','sellingPoints':['nurse_debao','dudong']}
+        {name:'远嫁的宝妈',emoji:'💪',tagline:'老公常出差，身边没有娘家人',bio:'老公常出差，身边没有娘家人。选月子中心比选老公还认真。',style:'倔强，独立','sellingPoints':['nurse_debao','dudong']},
+        ...buildCommonPersonas('debao')
       ],
       scenes: ['决策场景','突发场景','日常场景','吐槽场景','求助场景','安利场景'],
       purposes: ['截流搜索','引发讨论','情绪共鸣','打破认知','种草安利','建立信任'],
-      lengths: [{id:'short',label:'短篇 300-500字'},{id:'medium',label:'中篇 500-700字'},{id:'long',label:'长篇 700-1000字'}],
+      lengths: [{id:'xshort',label:'超短 100-200字'},{id:'short',label:'短篇 300-500字'},{id:'medium',label:'中篇 500-700字'},{id:'long',label:'长篇 700-1000字'}],
       styles: [
         {id:'xhs',label:'📕 小红书',tone:'闺蜜聊天感，口语化短句，emoji点缀，短段落空行多，结尾自然不强制提问',titleLen:20,wordRange:'300-700字',platform:'小红书'},
         {id:'gzh',label:'📰 公众号',tone:'半正式四段式结构，段落分明小标题，信息密度高，文末引导点赞/在看/关注',titleLen:30,wordRange:'800-1500字',platform:'微信公众号'},
@@ -590,6 +832,7 @@ const COMPARE_MODES = [
 let currentStore = 'nanjiao';
 let currentLeftTab = 'persona';
 let selectedPersona = null;
+let personaFilter = 'all'; // 角色筛选标签
 let selectedScene = null;
 let selectedPurpose = null;
 let selectedLength = 'medium';
@@ -667,6 +910,14 @@ function loadFromStorage() {
       if (savedSP[sid].purposes) STORES[sid].purposes = savedSP[sid].purposes;
     }
   });
+  // 加载卖点和位置变体
+  const savedSellingPoints = JSON.parse(localStorage.getItem('geoworkshop_selling_points') || '{}');
+  Object.keys(STORES).forEach(sid => {
+    if (savedSellingPoints[sid]) {
+      if (savedSellingPoints[sid].sellingPoints) STORES[sid].sellingPoints = savedSellingPoints[sid].sellingPoints;
+      if (savedSellingPoints[sid].locationVariants !== undefined) STORES[sid].locationVariants = savedSellingPoints[sid].locationVariants;
+    }
+  });
   const bc = localStorage.getItem('geoworkshop_batchCount');
   if (bc) selectedBatchCount = parseInt(bc);
 }
@@ -684,6 +935,15 @@ function saveToStorage() {
   localStorage.setItem('geoworkshop_prompts', JSON.stringify(savedPrompts));
   const savedPersonas = {}; Object.keys(STORES).forEach(sid => { savedPersonas[sid] = STORES[sid].personas; });
   localStorage.setItem('geoworkshop_personas', JSON.stringify(savedPersonas));
+  // 保存卖点和位置变体
+  const savedSellingPoints = {};
+  Object.keys(STORES).forEach(sid => {
+    savedSellingPoints[sid] = {
+      sellingPoints: STORES[sid].sellingPoints,
+      locationVariants: STORES[sid].locationVariants || []
+    };
+  });
+  localStorage.setItem('geoworkshop_selling_points', JSON.stringify(savedSellingPoints));
 }
 
 // ===== 渲染 =====
@@ -715,19 +975,47 @@ function renderStoreSwitch() {
   });
 }
 
+// ---- 角色筛选 ----
+function filterPersonas(filter) {
+  personaFilter = filter;
+  selectedPersona = null;
+  // 更新标签选中状态
+  document.querySelectorAll('.filter-tag').forEach(tag => {
+    tag.classList.toggle('active', tag.dataset.filter === filter);
+  });
+  renderPersonaList();
+}
+
 // ---- 角色 ----
 function renderPersonaList() {
   if (currentLeftTab !== 'persona') return;
   const store = STORES[currentStore];
   const container = document.getElementById('personaList');
-  container.innerHTML = store.personas.map((p, i) => `
-    <div class="persona-card${selectedPersona === i ? ' selected' : ''}" onclick="selectPersona(${i})">
+  
+  // 筛选逻辑
+  let filtered = store.personas.map((p, idx) => ({ ...p, originalIdx: idx }));
+  if (personaFilter !== 'all') {
+    filtered = filtered.filter(p => {
+      const cats = p.category || [];
+      // 没有 category 的旧角色归为「经典」类
+      if (personaFilter === '经典' && cats.length === 0) return true;
+      return cats.includes(personaFilter);
+    });
+  }
+  
+  if (filtered.length === 0) {
+    container.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text-light);font-size:13px">暂无该分类角色</div>';
+    return;
+  }
+  
+  container.innerHTML = filtered.map(p => `
+    <div class="persona-card${selectedPersona === p.originalIdx ? ' selected' : ''}" onclick="selectPersona(${p.originalIdx})">
       <div class="persona-emoji">${p.emoji}</div>
       <div class="persona-info">
         <div class="name">${p.name}</div>
         <div class="tagline">${p.tagline}</div>
       </div>
-      <button class="btn btn-xs btn-outline" onclick="event.stopPropagation();openPersonaInlineEdit(${i})" title="编辑角色">✏️</button>
+      <button class="btn btn-xs btn-outline" onclick="event.stopPropagation();openPersonaInlineEdit(${p.originalIdx})" title="编辑角色">✏️</button>
     </div>
   `).join('');
 }
@@ -1006,7 +1294,18 @@ function toggleSellingPoint(id) {
 }
 function randomPersona() {
   const store = STORES[currentStore];
-  selectedPersona = Math.floor(Math.random() * store.personas.length);
+  // 获取筛选后的索引列表
+  let indices = store.personas.map((_, i) => i);
+  if (personaFilter !== 'all') {
+    indices = indices.filter(i => {
+      const p = store.personas[i];
+      const cats = p.category || [];
+      if (personaFilter === '经典' && cats.length === 0) return true;
+      return cats.includes(personaFilter);
+    });
+  }
+  if (indices.length === 0) return;
+  selectedPersona = indices[Math.floor(Math.random() * indices.length)];
   const persona = store.personas[selectedPersona];
   selectedSellingPoints = persona.sellingPoints ? persona.sellingPoints.slice(0, 3) : [];
   renderAll();
@@ -1022,10 +1321,27 @@ function toggleCollapse(name) {
 function buildPrompt(persona, store, style, extraInstruction) {
   const styleConfig = store.styles.find(s => s.id === style);
   const lengthConfig = store.lengths.find(l => l.id === selectedLength);
+  // 卖点随机选用变体表述（向后兼容：无variants则用label）
   const sellingPointNames = selectedSellingPoints.map(id => {
     const sp = store.sellingPoints.find(s => s.id === id);
-    return sp ? sp.label : id;
+    if (!sp) return id;
+    if (sp.variants && sp.variants.length > 0) {
+      return sp.variants[Math.floor(Math.random() * sp.variants.length)];
+    }
+    return sp.label;
   }).join('、');
+
+  // 位置描述随机化（向后兼容：无locationVariants则用extraInfo原文）
+  let displayExtraInfo = store.extraInfo;
+  if (store.locationVariants && store.locationVariants.length > 0) {
+    const randomLocation = store.locationVariants[Math.floor(Math.random() * store.locationVariants.length)];
+    // 替换extraInfo中的位置描述部分
+    if (currentStore === 'nanjiao') {
+      displayExtraInfo = store.extraInfo.replace(/南区公园旁/, randomLocation);
+    } else if (currentStore === 'debao') {
+      displayExtraInfo = store.extraInfo.replace(/低密度住宅生活圈/, randomLocation);
+    }
+  }
 
   // 竞品信息
   let competitorSection = '';
@@ -1058,7 +1374,7 @@ ${pickedKw.map(k => `- 【${k.category}】${k.title}：${k.content}`).join('\n')
   let systemPrompt = `你是一位深耕母婴行业的本地生活内容策略专家，专门为「${store.fullName}」生成${styleConfig.platform}种草内容。
 
 ## 门店核心信息
-${store.extraInfo}
+${displayExtraInfo}
 
 ## 本次任务
 为以下角色生成一篇${styleConfig.platform}文章：
@@ -1235,6 +1551,134 @@ function savePrompt() {
   saveToStorage(); closeModal('promptModal'); showToast('✅ 提示词已保存');
 }
 
+// ===== 结构化导出 =====
+function exportStructuredPrompt() {
+  const store = STORES[currentStore];
+  const dateStr = new Date().toISOString().slice(0, 10);
+  
+  let md = `# ${store.fullName} - 内容工坊结构化配置
+
+> 导出时间：${dateStr}
+> 门店标识：${currentStore}
+
+---
+
+## 一、门店基础信息
+
+- **门店名称**：${store.fullName}
+- **门店简介**：${store.extraInfo}
+- **位置变体**（共${(store.locationVariants || []).length}个）：
+${(store.locationVariants || []).map(v => `  - ${v}`).join('\n')}
+
+---
+
+## 二、卖点库（共${store.sellingPoints.length}个）
+
+${store.sellingPoints.map((sp, i) => `### ${i+1}. ${sp.label}
+
+- **ID**：${sp.id}
+- **使用限制**：每篇最多出现 ${sp.limit} 次
+- **变体数量**：${(sp.variants || []).length} 个
+- **变体列表**：
+${(sp.variants || [sp.label]).map(v => `  - ${v}`).join('\n')}
+`).join('\n')}
+
+---
+
+## 三、角色库（共${store.personas.length}个）
+
+${store.personas.map((p, i) => `### ${i+1}. ${p.emoji} ${p.name}
+
+- **分类标签**：${(p.category && p.category.length > 0) ? p.category.join('、') : '经典'}
+- **一句话人设**：${p.tagline}
+- **聚焦卖点**：${(p.sellingPoints || []).join('、') || '无'}
+- **人格小传**：
+  > ${p.bio.replace(/\n/g, '\n  > ')}
+- **说话风格**：${p.style}
+`).join('\n')}
+
+---
+
+## 四、场景与目的
+
+### 场景类型（共${store.scenes.length}个）
+${store.scenes.map(s => `- ${s}`).join('\n')}
+
+### 算法目的（共${store.purposes.length}个）
+${store.purposes.map(p => `- ${p}`).join('\n')}
+
+---
+
+## 五、篇幅选项
+
+${store.lengths.map(l => `- **${l.label}**（${l.id}）`).join('\n')}
+
+---
+
+## 六、平台风格
+
+${store.styles.map(s => `- **${s.platform}** - ${s.tone}（${s.titleLen}字标题，${s.wordRange}字正文）`).join('\n')}
+
+---
+
+## 七、标签体系
+
+### 强制标签
+${store.mandatoryTags.map(t => `- ${t}`).join('\n')}
+
+### 可选标签
+${store.optionalTags.map(t => `- ${t}`).join('\n')}
+
+---
+
+## 八、禁用词库
+
+${store.forbiddenWords.map(w => `- ${w}`).join('\n')}
+
+---
+
+## 九、竞品资料库（共${store.competitors.length}个）
+
+${store.competitors.map((c, i) => `### ${i+1}. ${c.name}
+
+- **全称**：${c.fullName || '无'}
+- **价格区间**：${c.priceRange || '未知'}
+- **地址**：${c.address || '未知'}
+- **标签**：${(c.tags || []).join('、') || '无'}
+- **优势**：
+${(c.strengths || []).map(s => `  - ${s}`).join('\n')}
+- **劣势**：
+${(c.weaknesses || []).map(w => `  - ${w}`).join('\n')}
+- **备注**：${c.notes || '无'}
+`).join('\n')}
+
+---
+
+## 十、成长知识库（共${store.knowledge.length}条）
+
+${store.knowledge.map((k, i) => `### ${i+1}. 【${k.category}】${k.title}
+
+- **内容**：${k.content}
+- **标签**：${(k.tags || []).join('、') || '无'}
+- **创建时间**：${k.createdAt || '未知'}
+`).join('\n')}
+
+---
+
+*本文件由得宝GEO内容工坊自动导出*
+`;
+
+  // 下载文件
+  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${store.fullName}_结构化配置_${dateStr}.md`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('✅ 结构化配置已导出');
+}
+
 // ===== 角色管理 =====
 let editingPersonaIdx = -1;
 function openPersonaInlineEdit(idx) {
@@ -1269,6 +1713,7 @@ function editPersona(idx) {
   document.getElementById('editPersonaBio').value = p.bio;
   document.getElementById('editPersonaStyle').value = p.style;
   document.getElementById('editPersonaSellingPoints').value = (p.sellingPoints || []).join(',');
+  document.getElementById('editPersonaCategory').value = (p.category || []).join(',');
   document.getElementById('personaEditForm').style.display = 'block';
 }
 function addNewPersona() {
@@ -1276,20 +1721,22 @@ function addNewPersona() {
   const store = STORES[currentStore];
   document.getElementById('personaStoreLabel').textContent = store.fullName;
   document.getElementById('personaManager').innerHTML = '<div style="font-size:12px;color:var(--text-light);padding:8px">正在新增角色</div>';
-  ['editPersonaName','editPersonaEmoji','editPersonaTagline','editPersonaBio','editPersonaStyle','editPersonaSellingPoints'].forEach(id => document.getElementById(id).value = '');
+  ['editPersonaName','editPersonaEmoji','editPersonaTagline','editPersonaBio','editPersonaStyle','editPersonaSellingPoints','editPersonaCategory'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('editPersonaEmoji').value = '👩‍🍼';
   document.getElementById('personaEditForm').style.display = 'block';
   document.getElementById('personaModal').classList.add('show');
 }
 function savePersonaEdit() {
   const store = STORES[currentStore];
+  const categoryVal = document.getElementById('editPersonaCategory').value.trim();
   const persona = {
     name: document.getElementById('editPersonaName').value,
     emoji: document.getElementById('editPersonaEmoji').value,
     tagline: document.getElementById('editPersonaTagline').value,
     bio: document.getElementById('editPersonaBio').value,
     style: document.getElementById('editPersonaStyle').value,
-    sellingPoints: document.getElementById('editPersonaSellingPoints').value.split(',').map(s => s.trim()).filter(Boolean)
+    sellingPoints: document.getElementById('editPersonaSellingPoints').value.split(',').map(s => s.trim()).filter(Boolean),
+    category: categoryVal ? categoryVal.split(',').map(s => s.trim()).filter(Boolean) : []
   };
   if (editingPersonaIdx >= 0) store.personas[editingPersonaIdx] = persona;
   else store.personas.push(persona);
@@ -1302,6 +1749,118 @@ function deletePersona(idx) {
   if (selectedPersona === idx) selectedPersona = null;
   else if (selectedPersona > idx) selectedPersona--;
   saveToStorage(); renderPersonaList(); openPersonaModal(); showToast('🗑️ 角色已删除');
+}
+
+// ===== 卖点管理 =====
+let editingSPIdx = -1;
+let tempSellingPoints = [];
+let tempLocationVariants = [];
+
+function openSellingPointModal() {
+  const store = STORES[currentStore];
+  document.getElementById('spStoreLabel').textContent = store.fullName;
+  // 深拷贝一份用于编辑
+  tempSellingPoints = JSON.parse(JSON.stringify(store.sellingPoints));
+  tempLocationVariants = [...(store.locationVariants || [])];
+  document.getElementById('locationVariants').value = tempLocationVariants.join('\n');
+  document.getElementById('spEditForm').style.display = 'none';
+  editingSPIdx = -1;
+  renderSellingPointManager();
+  document.getElementById('sellingPointModal').classList.add('show');
+}
+
+function renderSellingPointManager() {
+  document.getElementById('sellingPointManager').innerHTML = tempSellingPoints.map((sp, i) => `
+    <div style="padding:10px;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;gap:10px">
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:600;font-size:14px;color:var(--navy)">${sp.label}</div>
+        <div style="font-size:12px;color:var(--text-light);margin-top:2px">
+          ${sp.variants && sp.variants.length > 0 ? `变体数：${sp.variants.length}个` : '无变体'}
+        </div>
+        <div style="font-size:11px;color:var(--text-light);margin-top:2px;word-break:break-all">
+          ${sp.variants && sp.variants.length > 0 ? sp.variants.slice(0,3).join(' / ') + (sp.variants.length > 3 ? '...' : '') : '使用默认标签'}
+        </div>
+      </div>
+      <button class="btn btn-xs btn-outline" onclick="editSellingPoint(${i})">✏️</button>
+      <button class="btn btn-xs btn-outline" onclick="deleteSellingPoint(${i})" style="color:var(--danger)">🗑️</button>
+    </div>
+  `).join('');
+}
+
+function editSellingPoint(idx) {
+  editingSPIdx = idx;
+  const sp = tempSellingPoints[idx];
+  document.getElementById('editSPName').value = sp.id;
+  document.getElementById('editSPLabel').value = sp.label;
+  document.getElementById('editSPVariants').value = (sp.variants || []).join('\n');
+  document.getElementById('editSPLimit').value = sp.limit || 99;
+  document.getElementById('spEditForm').style.display = 'block';
+}
+
+function addNewSellingPoint() {
+  editingSPIdx = -1;
+  document.getElementById('editSPName').value = '';
+  document.getElementById('editSPLabel').value = '';
+  document.getElementById('editSPVariants').value = '';
+  document.getElementById('editSPLimit').value = '99';
+  document.getElementById('spEditForm').style.display = 'block';
+}
+
+function saveSellingPointEdit() {
+  const id = document.getElementById('editSPName').value.trim();
+  const label = document.getElementById('editSPLabel').value.trim();
+  const variantsText = document.getElementById('editSPVariants').value.trim();
+  const limit = parseInt(document.getElementById('editSPLimit').value) || 99;
+  
+  if (!id || !label) { showToast('⚠️ 请填写卖点ID和标签'); return; }
+  
+  const variants = variantsText.split('\n').map(v => v.trim()).filter(Boolean);
+  const sp = { id, label, limit, variants };
+  
+  if (editingSPIdx >= 0) {
+    // 检查id是否重复（排除自己）
+    const duplicate = tempSellingPoints.find((s, i) => i !== editingSPIdx && s.id === id);
+    if (duplicate) { showToast('⚠️ 卖点ID已存在'); return; }
+    tempSellingPoints[editingSPIdx] = sp;
+  } else {
+    const duplicate = tempSellingPoints.find(s => s.id === id);
+    if (duplicate) { showToast('⚠️ 卖点ID已存在'); return; }
+    tempSellingPoints.push(sp);
+  }
+  
+  renderSellingPointManager();
+  document.getElementById('spEditForm').style.display = 'none';
+  editingSPIdx = -1;
+  showToast('✅ 卖点已保存');
+}
+
+function cancelSPEdit() {
+  document.getElementById('spEditForm').style.display = 'none';
+  editingSPIdx = -1;
+}
+
+function deleteSellingPoint(idx) {
+  if (!confirm(`确定删除卖点「${tempSellingPoints[idx].label}」吗？`)) return;
+  tempSellingPoints.splice(idx, 1);
+  renderSellingPointManager();
+  showToast('🗑️ 已删除');
+}
+
+function saveAllSellingPoints() {
+  const store = STORES[currentStore];
+  // 保存位置变体
+  const locText = document.getElementById('locationVariants').value.trim();
+  store.locationVariants = locText.split('\n').map(v => v.trim()).filter(Boolean);
+  // 保存卖点
+  store.sellingPoints = tempSellingPoints;
+  // 清理无效的选中卖点
+  selectedSellingPoints = selectedSellingPoints.filter(id => 
+    store.sellingPoints.some(sp => sp.id === id)
+  );
+  saveToStorage();
+  renderAll();
+  closeModal('sellingPointModal');
+  showToast('✅ 卖点设置已保存');
 }
 
 // ===== 竞品管理 =====
@@ -1512,6 +2071,7 @@ function importKnowledge() {
 function openModal(id) {
   if (id === 'promptModal') openPromptModal();
   else if (id === 'personaModal') openPersonaModal();
+  else if (id === 'sellingPointModal') openSellingPointModal();
   else if (id === 'sceneModal') openSceneModal();
   else if (id === 'purposeModal') openPurposeModal();
   else if (id === 'knowledgeModal') {
