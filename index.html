@@ -59,14 +59,14 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
 .persona-category-tag{display:inline-block;padding:1px 6px;background:var(--gold-light);color:var(--gold);border-radius:4px;font-size:10px;margin-right:4px}
 
 /* 竞品卡片 */
-.competitor-card{padding:10px 12px;border:1.5px solid var(--border);border-radius:var(--radius);margin-bottom:6px;cursor:pointer;transition:.2s;display:flex;align-items:center;gap:10px}
+.competitor-card{padding:10px 12px;border:1.5px solid var(--border);border-radius:var(--radius);margin-bottom:6px;cursor:pointer;transition:.2s;display:flex;align-items:flex-start;gap:10px}
 .competitor-card:hover{border-color:var(--gold);background:var(--gold-light)}
 .competitor-card.selected{border-color:var(--navy);background:#eef4fa;box-shadow:inset 0 0 0 1px var(--navy)}
-.competitor-card .comp-checkbox{width:18px;height:18px;border:2px solid var(--border);border-radius:4px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:11px;transition:.2s}
+.competitor-card .comp-checkbox{width:18px;height:18px;border:2px solid var(--border);border-radius:4px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:11px;transition:.2s;margin-top:2px}
 .competitor-card.selected .comp-checkbox{background:var(--navy);border-color:var(--navy);color:#fff}
-.competitor-info{flex:1;min-width:0}
-.competitor-info .comp-name{font-size:13px;font-weight:600;color:var(--navy);word-wrap:break-word;line-height:1.5;margin-bottom:2px}
-.competitor-info .comp-meta{font-size:11px;color:var(--text-light);margin-top:4px;word-wrap:break-word;line-height:1.6}
+.competitor-info{flex:1;min-width:0;word-break:break-all;overflow-wrap:break-word}
+.competitor-info .comp-name{font-size:13px;font-weight:600;color:var(--navy);line-height:1.5;margin-bottom:4px;word-break:break-all;overflow-wrap:break-word}
+.competitor-info .comp-meta{font-size:11px;color:var(--text-light);line-height:1.6;word-break:break-all;overflow-wrap:break-word;white-space:normal}
 .competitor-card .comp-tags{display:flex;gap:4px;flex-wrap:wrap}
 .comp-tag{font-size:10px;padding:2px 6px;background:var(--gold-light);color:var(--navy);border-radius:8px;white-space:nowrap}
 .comp-actions{display:flex;gap:4px;flex-shrink:0}
@@ -1152,6 +1152,7 @@ function resetDefaultPersonas() {
 
 // ===== 渲染 =====
 function renderAll() {
+  renderStoreSwitch();
   renderPersonaList();
   renderCompetitorList();
   renderSceneChips();
@@ -1638,24 +1639,22 @@ async function callAPI(systemPrompt, stream = false, onChunk = null, maxTokens =
     return data.choices[0].message.content;
   }
 
-  // 流式输出处理 - 带节流优化
+  // 流式输出处理
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8');
   let fullText = '';
   let buffer = '';
-  let pendingText = '';
-  let isRendering = false;
   let tokenCount = 0;
   let startTime = Date.now();
+  let isFlushing = false;
 
-  // 节流更新DOM，减少重绘
-  function renderChunk() {
-    if (isRendering || !pendingText) return;
-    isRendering = true;
+  // 每帧更新一次，平衡流畅度和性能
+  function flush() {
+    if (isFlushing) return;
+    isFlushing = true;
     requestAnimationFrame(() => {
-      if (onChunk) onChunk(fullText, pendingText, tokenCount, Math.round(tokenCount / ((Date.now() - startTime) / 1000)));
-      pendingText = '';
-      isRendering = false;
+      if (onChunk) onChunk(fullText, tokenCount, Math.round(tokenCount / Math.max(1, (Date.now() - startTime) / 1000)));
+      isFlushing = false;
     });
   }
 
@@ -1678,9 +1677,8 @@ async function callAPI(systemPrompt, stream = false, onChunk = null, maxTokens =
         const delta = data.choices?.[0]?.delta?.content || '';
         if (delta) {
           fullText += delta;
-          pendingText += delta;
           tokenCount++;
-          renderChunk();
+          flush();
         }
       } catch (e) {
         // 忽略解析错误
@@ -1688,10 +1686,8 @@ async function callAPI(systemPrompt, stream = false, onChunk = null, maxTokens =
     }
   }
 
-  // 确保最后一批也渲染
-  if (pendingText && onChunk) {
-    onChunk(fullText, pendingText, tokenCount, Math.round(tokenCount / ((Date.now() - startTime) / 1000)));
-  }
+  // 确保最后内容渲染完成
+  if (onChunk) onChunk(fullText, tokenCount, Math.round(tokenCount / Math.max(1, (Date.now() - startTime) / 1000)));
 
   return fullText;
 }
@@ -1715,23 +1711,25 @@ async function generateArticle() {
   
   try {
     const prompt = buildPrompt(persona, store, selectedStyle, extraInstruction);
-    const speedEl = document.createElement('div');
-    speedEl.style.cssText = 'font-size:12px;color:#999;margin-bottom:8px;';
+    const statusEl = document.createElement('div');
+    statusEl.style.cssText = 'font-size:12px;color:#999;margin-bottom:8px;';
+    statusEl.textContent = '🔗 正在连接API...';
     
-    const result = await callAPI(prompt, true, (fullText, delta, tokens, speed) => {
+    const resultArea = document.getElementById('resultArea');
+    resultArea.parentElement.insertBefore(statusEl, resultArea);
+    
+    const result = await callAPI(prompt, true, (fullText, tokens, speed) => {
       document.getElementById('resultArea').textContent = fullText;
-      // 显示生成速度
+      // 更新状态和速度
       if (speed > 0) {
-        speedEl.textContent = `⚡ 生成中... ${tokens} tokens | ${speed} tok/s`;
-        const resultArea = document.getElementById('resultArea');
-        if (!resultArea.previousElementSibling?.textContent?.includes('生成中')) {
-          resultArea.parentElement.insertBefore(speedEl, resultArea);
-        }
+        statusEl.textContent = `⚡ 生成中... ${tokens} tokens | ${speed} tok/s`;
+      } else if (tokens > 0) {
+        statusEl.textContent = `✍️ 正在生成... ${tokens} tokens`;
       }
     }, maxTokens);
     
-    // 移除速度显示
-    if (speedEl.parentNode) speedEl.remove();
+    // 移除状态显示
+    if (statusEl.parentNode) statusEl.remove();
     
     lastResult = result;
     renderResult();
