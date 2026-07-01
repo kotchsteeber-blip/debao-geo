@@ -19,7 +19,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
 .header-actions{display:flex;align-items:center;gap:10px}
 .store-switch{display:flex;background:rgba(255,255,255,.12);border-radius:20px;overflow:hidden}
 .store-switch button{padding:6px 16px;border:none;background:transparent;color:rgba(255,255,255,.7);font-size:13px;cursor:pointer;transition:.2s;white-space:nowrap}
-.store-switch button.active{background:#4CAF50;color:#fff;font-weight:700;box-shadow:0 2px 12px rgba(76,175,80,.5),inset 0 0 0 1px rgba(255,255,255,.3)}
+.store-switch button.active{background:#4CAF50 !important;color:#fff !important;font-weight:700;box-shadow:0 2px 12px rgba(76,175,80,.6),inset 0 0 0 2px rgba(255,255,255,.4);transform:scale(1.02)}
 .btn-icon{width:36px;height:36px;border:none;background:rgba(255,255,255,.15);color:#fff;border-radius:50%;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;transition:.2s}
 .btn-icon:hover{background:rgba(255,255,255,.25)}
 .btn-icon-text{padding:6px 14px;border:none;background:rgba(255,255,255,.15);color:#fff;border-radius:20px;cursor:pointer;font-size:13px;transition:.2s;white-space:nowrap}
@@ -1583,18 +1583,17 @@ ${pickedKw.map(k => `- 【${k.category}】${k.title}：${k.content}`).join('\n')
 【场景】${selectedScene || '自然'}
 【目的】${selectedPurpose || '种草安利'}
 【卖点】${sellingPointNames || '自然融入'}
-【篇幅】${lengthConfig.label}
+【字数要求】严格控制在 ${lengthConfig.label.split(' ')[1]}，上下浮动不超过10%
 【风格】${styleConfig.tone}
-【标题】${styleConfig.titleLen}字内
-【字数】${styleConfig.wordRange}${competitorSection}${knowledgeSection}
+【标题】${styleConfig.titleLen}字内${competitorSection}${knowledgeSection}
 
-写作要求：
-- 禁用AI腔：${store.forbiddenWords.join('、')}
-- 不用"不是…而是…"，不强行结尾提问
-- 像真人发帖，有情绪有节奏
-- 文末带标签：必带 ${store.mandatoryTags.join(' ')}，再加2-4个：${store.optionalTags.slice(0,6).join(' ')}
-- 禁用绝对化用语、医疗宣称、焦虑营销
-${extraInstruction ? `- ${extraInstruction}` : ''}
+写作红线（必须严格遵守）：
+1. 禁用AI腔词：${store.forbiddenWords.join('、')}
+2. 不用"不是…而是…"句式，不强行结尾提问
+3. 像真人发帖，有情绪有节奏
+4. 文末带标签：必带 ${store.mandatoryTags.join(' ')}，再加2-4个：${store.optionalTags.slice(0,6).join(' ')}
+5. 禁用绝对化用语、医疗宣称、焦虑营销、长辈视角
+6. 字数必须严格达标，不能过少或过多${extraInstruction ? `\n7. ${extraInstruction}` : ''}
 
 直接输出正文，不要"标题："前缀。`;
 
