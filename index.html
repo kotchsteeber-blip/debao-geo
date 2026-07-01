@@ -1393,6 +1393,22 @@ function renderResult() {
   checks.push({pass:foundForbidden.length === 0, msg:`AI腔词检测 ${foundForbidden.length === 0 ? '✅ 通过' : '⚠️ 发现: ' + foundForbidden.join(', ')}`});
   const tagCount = (lastResult.match(/#/g) || []).length;
   checks.push({pass:tagCount >= 3 && tagCount <= 7, msg:`标签数量: ${tagCount}个 ${tagCount >= 3 && tagCount <= 7 ? '✅' : '⚠️ 建议4-7个'}`});
+  // 字数统计与检查
+  const lengthConfig = store.lengths.find(l => l.id === selectedLength);
+  let wordCheck = {pass: true, msg: ''};
+  if (lengthConfig) {
+    const rangeMatch = lengthConfig.label.match(/(\d+)-(\d+)字/);
+    if (rangeMatch) {
+      const minWords = parseInt(rangeMatch[1]);
+      const maxWords = parseInt(rangeMatch[2]);
+      // 统计正文字数（去掉标签行和空白字符）
+      const contentWithoutTags = lastResult.replace(/#[^\n]+/g, '').replace(/\s+/g, '');
+      const wordCount = contentWithoutTags.length;
+      const pass = wordCount >= minWords * 0.9 && wordCount <= maxWords * 1.1;
+      wordCheck = {pass, msg:`文章字数: ${wordCount}字 (要求${minWords}-${maxWords}字) ${pass ? '✅' : '⚠️ 不达标'}`};
+    }
+  }
+  if (wordCheck.msg) checks.push(wordCheck);
   checklist.innerHTML = checks.map(c => `<div class="check-item ${c.pass ? 'pass' : 'warn'}">${c.msg}</div>`).join('');
 }
 
@@ -1584,7 +1600,7 @@ ${pickedKw.map(k => `- 【${k.category}】${k.title}：${k.content}`).join('\n')
 【场景】${selectedScene || '自然'}
 【目的】${selectedPurpose || '种草安利'}
 【卖点】${sellingPointNames || '自然融入'}
-【字数要求】严格控制在 ${lengthConfig.label.split(' ')[1]}，上下浮动不超过10%
+【字数要求】⚠️ 最高优先级！必须严格控制在 ${lengthConfig.label.split(' ')[1]} 之间，上下浮动绝对不能超过10%，少了补内容多了删减
 【风格】${styleConfig.tone}
 【标题】${styleConfig.titleLen}字内${competitorSection}${knowledgeSection}
 
@@ -1594,7 +1610,7 @@ ${pickedKw.map(k => `- 【${k.category}】${k.title}：${k.content}`).join('\n')
 3. 像真人发帖，有情绪有节奏
 4. 文末带标签：必带 ${store.mandatoryTags.join(' ')}，再加2-4个：${store.optionalTags.slice(0,6).join(' ')}
 5. 禁用绝对化用语、医疗宣称、焦虑营销、长辈视角
-6. 字数必须严格达标，不能过少或过多${extraInstruction ? `\n7. ${extraInstruction}` : ''}
+6. ⚠️ 字数红线：必须严格控制在 ${lengthConfig.label.split(' ')[1]} 之间，少了补细节多了精简，绝对不能超标${extraInstruction ? `\n7. ${extraInstruction}` : ''}
 
 直接输出正文，不要"标题："前缀。`;
 
@@ -1705,8 +1721,8 @@ async function generateArticle() {
   document.getElementById('generateBtn').disabled = true;
   document.getElementById('batchGenerateBtn').disabled = true;
   
-  // 根据篇幅动态设置max_tokens，避免生成过长内容
-  const maxTokensMap = { xshort: 400, short: 800, medium: 1200, long: 1800 };
+  // 根据篇幅动态设置max_tokens，严格控制字数（1汉字≈1.3tokens，留少量余量）
+  const maxTokensMap = { xshort: 300, short: 700, medium: 1000, long: 1400 };
   const maxTokens = maxTokensMap[selectedLength] || 1200;
   
   try {
