@@ -1575,11 +1575,10 @@ ${pickedKw.map(k => `- 【${k.category}】${k.title}：${k.content}`).join('\n')
     }
   }
 
-  let systemPrompt = `你是「${store.fullName}」的${styleConfig.platform}内容写手，专为宝妈群体写真实种草笔记。
+  let systemPrompt = `你是「${store.fullName}」的${styleConfig.platform}种草写手，专为宝妈写真实笔记。
 
-【门店信息】${displayExtraInfo}
-【角色】${persona.name}
-【背景】${persona.bio}
+【门店】${displayExtraInfo}
+【角色】${persona.name} | ${persona.bio}
 【语气】${persona.style}
 【场景】${selectedScene || '自然'}
 【目的】${selectedPurpose || '种草安利'}
@@ -1589,22 +1588,21 @@ ${pickedKw.map(k => `- 【${k.category}】${k.title}：${k.content}`).join('\n')
 【标题】${styleConfig.titleLen}字内
 【字数】${styleConfig.wordRange}${competitorSection}${knowledgeSection}
 
-### 写作要求
-- 禁用AI腔词：${store.forbiddenWords.join('、')}
-- 不用"不是…而是…"句式
-- 不强行结尾提问
+写作要求：
+- 禁用AI腔：${store.forbiddenWords.join('、')}
+- 不用"不是…而是…"，不强行结尾提问
 - 像真人发帖，有情绪有节奏
-- 标签放文末：必带 ${store.mandatoryTags.join(' ')}，再加2-4个自选：${store.optionalTags.slice(0,6).join(' ')}
-- 禁用绝对化用语、医疗宣称、焦虑营销、长辈视角
+- 文末带标签：必带 ${store.mandatoryTags.join(' ')}，再加2-4个：${store.optionalTags.slice(0,6).join(' ')}
+- 禁用绝对化用语、医疗宣称、焦虑营销
 ${extraInstruction ? `- ${extraInstruction}` : ''}
 
-直接输出正文，不要"标题："等前缀。`;
+直接输出正文，不要"标题："前缀。`;
 
   return systemPrompt;
 }
 
 // ===== API调用 =====
-async function callAPI(systemPrompt, stream = false, onChunk = null) {
+async function callAPI(systemPrompt, stream = false, onChunk = null, maxTokens = 2000) {
   const endpoint = document.getElementById('apiEndpoint').value.trim();
   const apiKey = document.getElementById('apiKey').value.trim();
   const model = document.getElementById('apiModel').value.trim();
@@ -1618,10 +1616,10 @@ async function callAPI(systemPrompt, stream = false, onChunk = null) {
     model: model,
     messages: [
       { role: 'system', content: systemPrompt },
-      { role: 'user', content: '请按照系统提示词的要求，生成一篇文章。直接输出文章内容即可。' }
+      { role: 'user', content: '写' }
     ],
     temperature: 0.85,
-    max_tokens: 3000,
+    max_tokens: maxTokens,
     stream: stream
   };
 
@@ -1641,11 +1639,26 @@ async function callAPI(systemPrompt, stream = false, onChunk = null) {
     return data.choices[0].message.content;
   }
 
-  // 流式输出处理
+  // 流式输出处理 - 带节流优化
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8');
   let fullText = '';
   let buffer = '';
+  let pendingText = '';
+  let isRendering = false;
+  let tokenCount = 0;
+  let startTime = Date.now();
+
+  // 节流更新DOM，减少重绘
+  function renderChunk() {
+    if (isRendering || !pendingText) return;
+    isRendering = true;
+    requestAnimationFrame(() => {
+      if (onChunk) onChunk(fullText, pendingText, tokenCount, Math.round(tokenCount / ((Date.now() - startTime) / 1000)));
+      pendingText = '';
+      isRendering = false;
+    });
+  }
 
   while (true) {
     const { done, value } = await reader.read();
@@ -1666,12 +1679,19 @@ async function callAPI(systemPrompt, stream = false, onChunk = null) {
         const delta = data.choices?.[0]?.delta?.content || '';
         if (delta) {
           fullText += delta;
-          if (onChunk) onChunk(fullText, delta);
+          pendingText += delta;
+          tokenCount++;
+          renderChunk();
         }
       } catch (e) {
         // 忽略解析错误
       }
     }
+  }
+
+  // 确保最后一批也渲染
+  if (pendingText && onChunk) {
+    onChunk(fullText, pendingText, tokenCount, Math.round(tokenCount / ((Date.now() - startTime) / 1000)));
   }
 
   return fullText;
@@ -1685,15 +1705,35 @@ async function generateArticle() {
   const persona = store.personas[selectedPersona];
   const extraInstruction = document.getElementById('extraInstruction').value.trim();
   document.getElementById('loadingSpinner').classList.add('show');
-  document.getElementById('resultArea').textContent = '';
+  document.getElementById('resultArea').textContent = '⏳ 正在生成，请稍候...';
   document.getElementById('checkList').innerHTML = '';
   document.getElementById('generateBtn').disabled = true;
   document.getElementById('batchGenerateBtn').disabled = true;
+  
+  // 根据篇幅动态设置max_tokens，避免生成过长内容
+  const maxTokensMap = { xshort: 400, short: 800, medium: 1200, long: 1800 };
+  const maxTokens = maxTokensMap[selectedLength] || 1200;
+  
   try {
     const prompt = buildPrompt(persona, store, selectedStyle, extraInstruction);
-    const result = await callAPI(prompt, true, (fullText, delta) => {
+    const speedEl = document.createElement('div');
+    speedEl.style.cssText = 'font-size:12px;color:#999;margin-bottom:8px;';
+    
+    const result = await callAPI(prompt, true, (fullText, delta, tokens, speed) => {
       document.getElementById('resultArea').textContent = fullText;
-    });
+      // 显示生成速度
+      if (speed > 0) {
+        speedEl.textContent = `⚡ 生成中... ${tokens} tokens | ${speed} tok/s`;
+        const resultArea = document.getElementById('resultArea');
+        if (!resultArea.previousElementSibling?.textContent?.includes('生成中')) {
+          resultArea.parentElement.insertBefore(speedEl, resultArea);
+        }
+      }
+    }, maxTokens);
+    
+    // 移除速度显示
+    if (speedEl.parentNode) speedEl.remove();
+    
     lastResult = result;
     renderResult();
     showToast('✅ 文章生成完成！');
@@ -1737,7 +1777,10 @@ async function generateBatch() {
     selectedScene = scene; selectedPurpose = purpose; selectedSellingPoints = sellingPoints;
     try {
       const prompt = buildPrompt(persona, store, selectedStyle, extraInstruction);
-      const result = await callAPI(prompt);
+      // 批量生成用较短的max_tokens，加快速度
+      const maxTokensMap = { xshort: 400, short: 700, medium: 1000, long: 1500 };
+      const maxTokens = maxTokensMap[selectedLength] || 1000;
+      const result = await callAPI(prompt, false, null, maxTokens);
       allResults.push({ index: i + 1, persona: persona.name, scene: scene, content: result });
     } catch (err) {
       allResults.push({ index: i + 1, persona: persona.name, scene: scene, content: `[生成失败] ${err.message}` });
