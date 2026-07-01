@@ -19,7 +19,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
 .header-actions{display:flex;align-items:center;gap:10px}
 .store-switch{display:flex;background:rgba(255,255,255,.12);border-radius:20px;overflow:hidden}
 .store-switch button{padding:6px 16px;border:none;background:transparent;color:rgba(255,255,255,.7);font-size:13px;cursor:pointer;transition:.2s;white-space:nowrap}
-.store-switch button.active{background:var(--gold);color:var(--navy);font-weight:700;box-shadow:0 2px 12px rgba(201,169,110,.6),inset 0 0 0 1px rgba(255,255,255,.3)}
+.store-switch button.active[data-store="nanjiao"]{background:#4CAF50;color:#fff;font-weight:700;box-shadow:0 2px 12px rgba(76,175,80,.5),inset 0 0 0 1px rgba(255,255,255,.3)}
+.store-switch button.active[data-store="debao"]{background:var(--gold);color:var(--navy);font-weight:700;box-shadow:0 2px 12px rgba(201,169,110,.6),inset 0 0 0 1px rgba(255,255,255,.3)}
 .btn-icon{width:36px;height:36px;border:none;background:rgba(255,255,255,.15);color:#fff;border-radius:50%;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;transition:.2s}
 .btn-icon:hover{background:rgba(255,255,255,.25)}
 .btn-icon-text{padding:6px 14px;border:none;background:rgba(255,255,255,.15);color:#fff;border-radius:20px;cursor:pointer;font-size:13px;transition:.2s;white-space:nowrap}
@@ -184,6 +185,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
     <button class="btn-icon" onclick="openModal('promptModal')" title="提示词管理">📝</button>
     <button class="btn-icon" onclick="openModal('sellingPointModal')" title="卖点管理">🎯</button>
     <button class="btn-icon" onclick="openModal('personaModal')" title="角色管理">👤</button>
+    <button class="btn-icon-text" id="versionBtn" onclick="openModal('versionModal')" title="版本管理">📦 v3.0</button>
   </div>
 </header>
 
@@ -329,6 +331,40 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
     </div>
   </div>
 
+</div>
+
+<!-- 版本管理弹窗 -->
+<div class="modal-overlay" id="versionModal">
+  <div class="modal">
+    <h3>📦 版本管理与数据备份</h3>
+    <div style="margin-bottom:16px">
+      <p style="margin-bottom:8px"><strong>当前应用版本：</strong><span id="versionAppLabel">v3.0</span></p>
+      <p style="margin-bottom:8px"><strong>数据结构版本：</strong><span id="versionDataLabel">v2</span></p>
+      <p style="font-size:13px;color:var(--text-light)">所有配置保存在浏览器本地（localStorage），不会上传到服务器。</p>
+    </div>
+    <div class="form-group">
+      <label>📤 导出配置</label>
+      <p style="font-size:12px;color:var(--text-light);margin-bottom:8px">将当前所有配置（角色/卖点/知识库/API设置等）导出为JSON文件，可备份或迁移到其他设备。</p>
+      <button class="btn btn-outline" onclick="exportConfig()">导出配置文件</button>
+    </div>
+    <div class="form-group">
+      <label>📥 导入配置</label>
+      <p style="font-size:12px;color:var(--text-light);margin-bottom:8px">从之前导出的JSON文件恢复配置。注意：会覆盖当前所有配置。</p>
+      <input type="file" id="importConfigFile" accept=".json" style="margin-bottom:8px">
+      <button class="btn btn-outline" onclick="importConfig()">导入配置文件</button>
+    </div>
+    <div class="form-group">
+      <label>🔄 恢复默认配置</label>
+      <p style="font-size:12px;color:var(--text-light);margin-bottom:8px">将所有配置恢复为程序默认值。注意：你的自定义内容会被清除！</p>
+      <button class="btn btn-outline" onclick="resetToDefault()" style="color:#e17055;border-color:#e17055">⚠️ 恢复默认配置</button>
+    </div>
+    <div class="form-group">
+      <label>🎭 仅恢复默认角色</label>
+      <p style="font-size:12px;color:var(--text-light);margin-bottom:8px">仅将角色列表恢复为默认（含21个通用角色+门店专属角色）。其他配置保留。</p>
+      <button class="btn btn-outline" onclick="resetDefaultPersonas()">🔄 恢复默认角色</button>
+    </div>
+    <button class="btn btn-primary" onclick="closeModal('versionModal')">关闭</button>
+  </div>
 </div>
 
 <!-- API设置弹窗 -->
@@ -734,9 +770,9 @@ function buildCommonPersonas(storeId) {
 function buildDefaultStoreData() {
   return {
     nanjiao: {
-      name: '南郊店', fullName: '得宝月子中心南郊店', icon: '🏠', version: 'v5.2',
-      mandatoryTags: ['#得宝月子中心', '#得宝月子中心南郊店', '#番禺月子中心'],
-      optionalTags: ['#月子中心怎么选', '#桥南月子中心', '#番禺性价比高的月子中心', '#坐月子', '#月子中心感控', '#月子中心产康', '#月嫂vs月子中心', '#预算3W月子中心', '#月子中心对比', '#堵奶', '#新手妈妈'],
+      name: '南郊店', fullName: '得宝月子中心南郊店', icon: '🏠', version: 'v6.0',
+      mandatoryTags: ['#广州得宝月子中心', '#得宝月子中心南郊店', '#番禺月子中心'],
+      optionalTags: ['#得宝月子中心', '#月子中心', '#广州月子中心', '#桥南月子中心', '#番禺性价比高的月子中心', '#番禺本地人坐月子推荐', '#广州月子会所', '#月子中心怎么选', '#坐月子', '#月子中心感控', '#月子中心产康', '#月嫂vs月子中心', '#预算3W月子中心', '#月子中心对比', '#堵奶', '#新手妈妈'],
       forbiddenWords: ['你敢信吗','坦白讲','讲真','绝了','好正','说真的','不是……而是……','你知道吗','这钱花得值','看完这篇就够了','姐妹们冲','真的，就是……'],
       sellingPoints: [
         {id:'guobiao',label:'国标起草单位',limit:3,variants:['全国月子保健机构等级评定起草单位','参与制定月子中心行业国家标准','国标起草单位资质','行业标准制定参与者']},
@@ -776,9 +812,9 @@ function buildDefaultStoreData() {
       knowledge: []
     },
     debao: {
-      name: '德宝店', fullName: '得宝月子中心德宝店', icon: '🏡', version: 'v8.0',
-      mandatoryTags: ['#得宝月子中心', '#得宝月子中心德宝店', '#番禺月子中心', '#独栋月子中心'],
-      optionalTags: ['#桥南月子中心', '#番禺性价比高的月子中心', '#广州月子会所', '#月子中心', '#番禺月子中心排行榜', '#品质生活', '#番禺本地人坐月子推荐', '#坐月子', '#月子中心怎么选'],
+      name: '德宝店', fullName: '得宝月子中心德宝店', icon: '🏡', version: 'v9.0',
+      mandatoryTags: ['#广州得宝月子中心', '#得宝月子中心德宝店', '#番禺月子中心', '#独栋月子中心'],
+      optionalTags: ['#得宝月子中心', '#月子中心', '#桥南月子中心', '#番禺性价比高的月子中心', '#番禺本地人坐月子推荐', '#广州月子会所', '#番禺月子中心排行榜', '#品质生活', '#坐月子', '#月子中心怎么选'],
       forbiddenWords: ['你敢信吗','坦白讲','讲真','绝了','好正','说真的','不是……而是……','你知道吗','这钱花得值','看完这篇就够了','姐妹们冲','标杆','最高标准'],
       sellingPoints: [
         {id:'dudong',label:'独栋别墅环境',limit:99,variants:['独栋别墅四层楼','整栋都是月子中心','独栋环境私密安静','别墅级月子体验','整栋楼37间房低密度','低密度住宅区超安静']},
@@ -828,7 +864,10 @@ const COMPARE_MODES = [
   {id:'table',label:'📊 表格式',desc:'以表格形式呈现关键维度对比'}
 ];
 
-// ===== 状态管理 =====
+// ===== 版本与状态管理 =====
+const APP_VERSION = 'v3.0';
+const DATA_VERSION = 2; // 数据结构版本，升级时增加
+
 let currentStore = 'nanjiao';
 let currentLeftTab = 'persona';
 let selectedPersona = null;
@@ -850,6 +889,8 @@ let pickedKnowledgeIds = [];
 // ===== 初始化 =====
 function init() {
   loadFromStorage();
+  // 更新版本号显示
+  document.getElementById('versionBtn').textContent = '📦 ' + APP_VERSION;
   renderStoreSwitch();
   renderAll();
   // 左栏 Tab
@@ -878,6 +919,9 @@ function init() {
 }
 
 function loadFromStorage() {
+  const savedVersion = parseInt(localStorage.getItem('geoworkshop_data_version') || '0');
+  const needsMigration = savedVersion < DATA_VERSION;
+
   ['apiEndpoint','apiKey','apiModel'].forEach(k => {
     const v = localStorage.getItem('geoworkshop_' + k);
     if (v) document.getElementById(k).value = v;
@@ -897,10 +941,24 @@ function loadFromStorage() {
   Object.keys(STORES).forEach(sid => {
     if (savedPrompts[sid]) STORES[sid].promptTemplate = savedPrompts[sid];
   });
-  // 加载自定义角色
+  // 加载角色（版本升级时自动合并新增的默认角色）
   const savedPersonas = JSON.parse(localStorage.getItem('geoworkshop_personas') || '{}');
   Object.keys(STORES).forEach(sid => {
-    if (savedPersonas[sid]) STORES[sid].personas = savedPersonas[sid];
+    if (savedPersonas[sid]) {
+      if (needsMigration) {
+        // 数据迁移：保留用户已有角色，合并新增的默认角色
+        const defaultPersonas = buildDefaultStoreData()[sid].personas;
+        const savedNames = new Set(savedPersonas[sid].map(p => p.name));
+        const merged = [...savedPersonas[sid]];
+        // 追加默认库中新增的角色
+        defaultPersonas.forEach(p => {
+          if (!savedNames.has(p.name)) merged.push(p);
+        });
+        STORES[sid].personas = merged;
+      } else {
+        STORES[sid].personas = savedPersonas[sid];
+      }
+    }
   });
   // 加载场景/目的
   const savedSP = JSON.parse(localStorage.getItem('geoworkshop_scenes_purposes') || '{}');
@@ -920,6 +978,12 @@ function loadFromStorage() {
   });
   const bc = localStorage.getItem('geoworkshop_batchCount');
   if (bc) selectedBatchCount = parseInt(bc);
+
+  // 迁移完成后更新版本号
+  if (needsMigration) {
+    localStorage.setItem('geoworkshop_data_version', DATA_VERSION.toString());
+    saveToStorage();
+  }
 }
 
 function saveToStorage() {
@@ -944,6 +1008,147 @@ function saveToStorage() {
     };
   });
   localStorage.setItem('geoworkshop_selling_points', JSON.stringify(savedSellingPoints));
+  localStorage.setItem('geoworkshop_data_version', DATA_VERSION.toString());
+}
+
+// ===== 版本管理功能 =====
+function openVersionModal() {
+  document.getElementById('versionAppLabel').textContent = APP_VERSION;
+  document.getElementById('versionDataLabel').textContent = 'v' + DATA_VERSION;
+}
+
+// 导出配置
+function exportConfig() {
+  const config = {
+    appVersion: APP_VERSION,
+    dataVersion: DATA_VERSION,
+    exportTime: new Date().toISOString(),
+    api: {
+      endpoint: document.getElementById('apiEndpoint').value,
+      key: document.getElementById('apiKey').value,
+      model: document.getElementById('apiModel').value
+    },
+    batchCount: selectedBatchCount,
+    stores: {}
+  };
+
+  Object.keys(STORES).forEach(sid => {
+    const s = STORES[sid];
+    config.stores[sid] = {
+      personas: s.personas,
+      sellingPoints: s.sellingPoints,
+      locationVariants: s.locationVariants || [],
+      competitors: s.competitors,
+      knowledge: s.knowledge,
+      scenes: s.scenes,
+      purposes: s.purposes,
+      promptTemplate: s.promptTemplate || null,
+      forbiddenWords: s.forbiddenWords,
+      mandatoryTags: s.mandatoryTags,
+      optionalTags: s.optionalTags
+    };
+  });
+
+  const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `debao-geo-config_${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('✅ 配置已导出');
+}
+
+// 导入配置
+function importConfig() {
+  const input = document.getElementById('importConfigFile');
+  if (!input.files || input.files.length === 0) {
+    showToast('⚠️ 请先选择要导入的文件');
+    return;
+  }
+  const file = input.files[0];
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const config = JSON.parse(e.target.result);
+      if (!config.stores) throw new Error('无效的配置文件格式');
+
+      if (!confirm('导入配置将覆盖当前所有设置，确定继续吗？')) return;
+
+      // 恢复API设置
+      if (config.api) {
+        document.getElementById('apiEndpoint').value = config.api.endpoint || '';
+        document.getElementById('apiKey').value = config.api.key || '';
+        document.getElementById('apiModel').value = config.api.model || '';
+      }
+      if (config.batchCount) selectedBatchCount = config.batchCount;
+
+      // 恢复各门店数据
+      Object.keys(config.stores).forEach(sid => {
+        if (STORES[sid]) {
+          const cs = config.stores[sid];
+          if (cs.personas) STORES[sid].personas = cs.personas;
+          if (cs.sellingPoints) STORES[sid].sellingPoints = cs.sellingPoints;
+          if (cs.locationVariants) STORES[sid].locationVariants = cs.locationVariants;
+          if (cs.competitors) STORES[sid].competitors = cs.competitors;
+          if (cs.knowledge) STORES[sid].knowledge = cs.knowledge;
+          if (cs.scenes) STORES[sid].scenes = cs.scenes;
+          if (cs.purposes) STORES[sid].purposes = cs.purposes;
+          if (cs.promptTemplate !== undefined) STORES[sid].promptTemplate = cs.promptTemplate;
+          if (cs.forbiddenWords) STORES[sid].forbiddenWords = cs.forbiddenWords;
+          if (cs.mandatoryTags) STORES[sid].mandatoryTags = cs.mandatoryTags;
+          if (cs.optionalTags) STORES[sid].optionalTags = cs.optionalTags;
+        }
+      });
+
+      saveToStorage();
+      renderAll();
+      showToast('✅ 配置导入成功');
+      closeModal('versionModal');
+    } catch (err) {
+      showToast('❌ 导入失败：' + err.message);
+    }
+  };
+  reader.readAsText(file);
+}
+
+// 恢复默认配置
+function resetToDefault() {
+  if (!confirm('确定要恢复所有默认配置吗？你的自定义内容将全部丢失！')) return;
+
+  // 清除所有本地存储
+  const keys = Object.keys(localStorage).filter(k => k.startsWith('geoworkshop_'));
+  keys.forEach(k => localStorage.removeItem(k));
+
+  // 重建默认数据
+  STORES = buildDefaultStoreData();
+  selectedPersona = null;
+  selectedScene = null;
+  selectedPurpose = null;
+  selectedSellingPoints = [];
+  selectedCompetitors = [];
+  pickedKnowledgeIds = [];
+  selectedBatchCount = 5;
+
+  saveToStorage();
+  renderAll();
+  showToast('✅ 已恢复默认配置');
+  closeModal('versionModal');
+}
+
+// 仅恢复默认角色
+function resetDefaultPersonas() {
+  if (!confirm('确定要恢复默认角色列表吗？自定义角色将被替换。')) return;
+
+  const defaults = buildDefaultStoreData();
+  Object.keys(defaults).forEach(sid => {
+    STORES[sid].personas = defaults[sid].personas;
+  });
+
+  selectedPersona = null;
+  saveToStorage();
+  renderAll();
+  showToast('✅ 角色已恢复默认');
 }
 
 // ===== 渲染 =====
@@ -1371,53 +1576,36 @@ ${pickedKw.map(k => `- 【${k.category}】${k.title}：${k.content}`).join('\n')
     }
   }
 
-  let systemPrompt = `你是一位深耕母婴行业的本地生活内容策略专家，专门为「${store.fullName}」生成${styleConfig.platform}种草内容。
+  let systemPrompt = `你是「${store.fullName}」的${styleConfig.platform}内容写手，专为宝妈群体写真实种草笔记。
 
-## 门店核心信息
-${displayExtraInfo}
-
-## 本次任务
-为以下角色生成一篇${styleConfig.platform}文章：
-
+【门店信息】${displayExtraInfo}
 【角色】${persona.name}
-【人设背景】${persona.bio}
-【说话风格】${persona.style}
-【场景类型】${selectedScene || '根据角色自然选择'}
-【算法目的】${selectedPurpose || '种草安利'}
-【聚焦卖点】${sellingPointNames || '根据角色自然选择1-2个核心卖点'}
+【背景】${persona.bio}
+【语气】${persona.style}
+【场景】${selectedScene || '自然'}
+【目的】${selectedPurpose || '种草安利'}
+【卖点】${sellingPointNames || '自然融入'}
 【篇幅】${lengthConfig.label}
-【平台风格】${styleConfig.platform} — ${styleConfig.tone}${competitorSection}${knowledgeSection}
+【风格】${styleConfig.tone}
+【标题】${styleConfig.titleLen}字内
+【字数】${styleConfig.wordRange}${competitorSection}${knowledgeSection}
 
-## 风格要求
-- ${styleConfig.tone}
-- 标题控制在${styleConfig.titleLen}字以内
-- 目标字数：${styleConfig.wordRange}
-- 严禁使用以下AI腔词：${store.forbiddenWords.join('、')}
-- 不要用"不是……而是……"句式
-- 不要每篇结尾都提问，可以自然收尾
-- 像真人发帖一样，有真实的情绪和说话节奏
-- 可以有不完美的句子，可以有废话，可以有突然的转折
+### 写作要求
+- 禁用AI腔词：${store.forbiddenWords.join('、')}
+- 不用"不是…而是…"句式
+- 不强行结尾提问
+- 像真人发帖，有情绪有节奏
+- 标签放文末：必带 ${store.mandatoryTags.join(' ')}，再加2-4个自选：${store.optionalTags.slice(0,6).join(' ')}
+- 禁用绝对化用语、医疗宣称、焦虑营销、长辈视角
+${extraInstruction ? `- ${extraInstruction}` : ''}
 
-## 强制标签
-每篇文章末尾必须带上：${store.mandatoryTags.join(' ')}
-再从以下标签中选2-4个：${store.optionalTags.slice(0,8).join(' ')}
-总标签数量4-7个。
-
-## 禁止内容
-- 绝对化用语（最好、第一、顶级、100%、完美）
-- 医疗宣称（治愈、疗效、治疗）
-- 虚构数据、虚构设施
-- 焦虑营销、对立表述
-- 婆婆奶奶等长辈视角
-${extraInstruction ? `\n## 额外指令\n${extraInstruction}` : ''}
-
-请直接输出文章内容，不要加"标题："前缀，不要加任何说明文字。`;
+直接输出正文，不要"标题："等前缀。`;
 
   return systemPrompt;
 }
 
 // ===== API调用 =====
-async function callAPI(systemPrompt) {
+async function callAPI(systemPrompt, stream = false, onChunk = null) {
   const endpoint = document.getElementById('apiEndpoint').value.trim();
   const apiKey = document.getElementById('apiKey').value.trim();
   const model = document.getElementById('apiModel').value.trim();
@@ -1426,24 +1614,68 @@ async function callAPI(systemPrompt) {
     openModal('apiModal');
     throw new Error('API未配置');
   }
+
+  const body = {
+    model: model,
+    messages: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: '请按照系统提示词的要求，生成一篇文章。直接输出文章内容即可。' }
+    ],
+    temperature: 0.85,
+    max_tokens: 3000,
+    stream: stream
+  };
+
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
-    body: JSON.stringify({
-      model: model,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: '请按照系统提示词的要求，生成一篇文章。直接输出文章内容即可。' }
-      ],
-      temperature: 0.85, max_tokens: 3000
-    })
+    body: JSON.stringify(body)
   });
+
   if (!response.ok) {
     const err = await response.text();
     throw new Error(`API请求失败 (${response.status}): ${err}`);
   }
-  const data = await response.json();
-  return data.choices[0].message.content;
+
+  if (!stream) {
+    const data = await response.json();
+    return data.choices[0].message.content;
+  }
+
+  // 流式输出处理
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let fullText = '';
+  let buffer = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() || '';
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed || !trimmed.startsWith('data: ')) continue;
+      const dataStr = trimmed.slice(6);
+      if (dataStr === '[DONE]') break;
+
+      try {
+        const data = JSON.parse(dataStr);
+        const delta = data.choices?.[0]?.delta?.content || '';
+        if (delta) {
+          fullText += delta;
+          if (onChunk) onChunk(fullText, delta);
+        }
+      } catch (e) {
+        // 忽略解析错误
+      }
+    }
+  }
+
+  return fullText;
 }
 
 // ===== 生成文章 =====
@@ -1454,17 +1686,22 @@ async function generateArticle() {
   const persona = store.personas[selectedPersona];
   const extraInstruction = document.getElementById('extraInstruction').value.trim();
   document.getElementById('loadingSpinner').classList.add('show');
-  document.getElementById('resultArea').innerHTML = '';
+  document.getElementById('resultArea').textContent = '';
   document.getElementById('checkList').innerHTML = '';
   document.getElementById('generateBtn').disabled = true;
   document.getElementById('batchGenerateBtn').disabled = true;
   try {
     const prompt = buildPrompt(persona, store, selectedStyle, extraInstruction);
-    const result = await callAPI(prompt);
-    lastResult = result; renderResult(); showToast('✅ 文章生成完成！');
+    const result = await callAPI(prompt, true, (fullText, delta) => {
+      document.getElementById('resultArea').textContent = fullText;
+    });
+    lastResult = result;
+    renderResult();
+    showToast('✅ 文章生成完成！');
   } catch (err) {
     lastResult = '生成失败：' + err.message + '\n\n💡 提示：请检查API设置是否正确，或尝试切换模型。';
-    renderResult(); showToast('❌ 生成失败，请检查API设置');
+    renderResult();
+    showToast('❌ 生成失败，请检查API设置');
   } finally {
     document.getElementById('loadingSpinner').classList.remove('show');
     document.getElementById('generateBtn').disabled = false;
@@ -2081,6 +2318,10 @@ function openModal(id) {
     editingKnowledgeIdx = -1;
     renderKnowledgeManager();
     document.getElementById('knowledgeModal').classList.add('show');
+  }
+  else if (id === 'versionModal') {
+    openVersionModal();
+    document.getElementById(id).classList.add('show');
   }
   else document.getElementById(id).classList.add('show');
 }
