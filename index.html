@@ -184,7 +184,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
     <button class="btn-icon" onclick="openModal('promptModal')" title="提示词管理">📝</button>
     <button class="btn-icon" onclick="openModal('sellingPointModal')" title="卖点管理">🎯</button>
     <button class="btn-icon" onclick="openModal('personaModal')" title="角色管理">👤</button>
-    <button class="btn-icon-text" id="versionBtn" onclick="openModal('versionModal')" title="版本管理">📦 v3.0</button>
+    <button class="btn-icon-text" id="versionBtn" onclick="openModal('versionModal')" title="版本管理">📦 v3.1</button>
   </div>
 </header>
 
@@ -762,6 +762,28 @@ function buildCommonPersonas(storeId) {
       sellingPoints:[m.meal, m.space, m.environment],
       category:['地域','省外','新广州人']
     },
+    // --- 口吻类型 ---
+    {
+      name:'对比过的过来人宝妈',emoji:'👩‍🦰',tagline:'踩过坑才知道什么最重要，前后对比了8家',
+      bio:'一胎在家坐的月子，二胎前前后后跑了七八家月子中心，从2万到8万的都看过。朋友住其他家花了5万还没这个好。选月子中心就看三点：护士专不专业、有没有隐形消费、月子餐好不好吃。',
+      style:'过来人语气，爱说"过来人告诉你""我对比过好几家""听我一句劝"，讲真实体验不浮夸，像小区宝妈群聊天',
+      sellingPoints:[m.price, m.nurse, m.meal],
+      category:['口吻类型','过来人']
+    },
+    {
+      name:'正在探店的提问孕妈',emoji:'❓',tagline:'问题超多的新手孕妈，怕踩坑到处问',
+      bio:'怀孕6个月，正在疯狂探店中。对月子中心有一万个问题：有没有隐形消费？护士够不够专业？月子餐好不好吃？产康会不会强制消费？怕住进去各种加钱，想把所有问题都问清楚再定。',
+      style:'提问式口吻，爱说"请问…""有没有人知道…""想问问大家…"，以问题引发讨论和共鸣，像真实发帖求助',
+      sellingPoints:[m.price, m.nurse, m.gankong],
+      category:['口吻类型','提问者']
+    },
+    {
+      name:'陪闺蜜探店的旁观者',emoji:'👭',tagline:'陪好姐妹跑了5家月子中心，客观评价',
+      bio:'我不是孕妈，是陪好姐妹跑月子中心的闺蜜。从旁观者角度看了5家，销售的套路也见多了。帮闺蜜把细节关，从护理资质到餐食品质都要查清楚，毕竟这是她人生最重要的一个月。',
+      style:'第三方客观视角，说话中立有参考性，爱说"我陪朋友去的""从旁观者角度看""我觉得吧…"，替朋友考虑细节，理性但有温度',
+      sellingPoints:[m.nurse, m.gankong, m.price],
+      category:['口吻类型','陪伴者']
+    },
   ];
 }
 
@@ -779,7 +801,7 @@ function buildDefaultStoreData() {
         {id:'gankong',label:'感控体系',limit:99,variants:['严格的感控体系','一客一换的卫生标准','婴儿室干湿分离设计','每天紫外线消毒','宝宝每日身体评估','游泳池一客一换','全区域感控管理','进出都要消毒换鞋']},
         {id:'meal',label:'月子餐',limit:99,variants:['科学配比的月子餐','一日六顿不重样','个性化餐食调整','月子餐好吃不发胖','餐食清淡又有营养']},
         {id:'chankang',label:'产康手法',limit:99,variants:['手法为主的产康服务','不推销仪器的产康','产康手法专业','堵奶了手法就能解决','产康师经验丰富']},
-        {id:'nurse',label:'护士制',limit:99,variants:['护士制24小时托管','专业护士护理','护士三班倒','护士小姐姐很有耐心','不是月嫂制是专业护士']},
+        {id:'nurse',label:'护士制',limit:99,variants:['全护士制1V3配比','护士三班倒24小时托管','专业护士小姐姐很有耐心','不是月嫂制是专业护士','手把手教抱娃拍嗝换尿布','每天学点新技能回家不慌','婴儿室严格管理每日紫外线消毒','安全感满满的护士制托管']},
         {id:'brand',label:'品牌十年',limit:99,variants:['开了十多年的老品牌','十年口碑沉淀','本地老牌月子中心','很多妈妈都推荐的品牌']}
       ],
       locationVariants: ['南区公园旁','奥园对面','桥南好位置','番禺桥南地段','离南区公园很近','就在奥园旁边'],
@@ -806,7 +828,7 @@ function buildDefaultStoreData() {
         {id:'baijia',label:'📝 百家号',tone:'信息型为主偏正式但不说教，关键词加粗段落规整，引导收藏转发',titleLen:28,wordRange:'600-1200字',platform:'百家号'}
       ],
       promptTemplate: null,
-      extraInfo: '门店位于番禺桥南，南区公园旁。25800元起，多数套餐在25800-3万多区间。全国《月子保健机构等级评定》起草单位。护士制托管，托管室每日紫外线消毒一宝一换。产康以手法为主，不推仪器不加消费。48小时餐饮留样制度。',
+      extraInfo: '门店位于番禺桥南，南区公园旁。25800元起，多数套餐在25800-3万多区间。全国《月子保健机构等级评定》起草单位。全护士制1V3配比托管，手把手教新手妈妈抱娃拍嗝换尿布，婴儿室每日紫外线消毒管理严格。产康以手法为主，不推仪器不加消费。48小时餐饮留样制度。',
       competitors: [],
       knowledge: []
     },
@@ -864,8 +886,8 @@ const COMPARE_MODES = [
 ];
 
 // ===== 版本与状态管理 =====
-const APP_VERSION = 'v3.0';
-const DATA_VERSION = 2; // 数据结构版本，升级时增加
+const APP_VERSION = 'v3.1';
+const DATA_VERSION = 3; // 数据结构版本，升级时增加
 
 let currentStore = 'nanjiao';
 let currentLeftTab = 'persona';
@@ -1569,10 +1591,28 @@ function buildPrompt(persona, store, style, extraInstruction) {
   if (selectedCompetitors.length > 0) {
     const comps = selectedCompetitors.map(i => store.competitors[i]);
     const modeLabel = COMPARE_MODES.find(m => m.id === compareMode).desc;
-    competitorSection = `\n## 竞品比对要求
+    if (compareMode === 'table') {
+      // 表格对比模式：专门的提示词
+      competitorSection = `
+## 表格对比要求（重点！）
+请以Markdown表格形式呈现得宝与竞品的横向对比，表格结构如下：
+- 第一行：表头 | 对比维度 | 得宝${STORES[currentStore].name} | ${comps.map(c => c.name).join(' | ')} |
+- 按维度分行对比，维度包括但不限于：价格区间、房型环境、护理模式与配比、月子餐、清洁消毒、产康服务、增值服务、地理位置、口碑评价
+- 每个维度下，得宝列根据门店卖点和信息填写，竞品列根据竞品的优势劣势和已知信息填写
+- 信息要准确客观，不知道的写"待确认"或"公开信息未提及"，不要编造
+- 表格前有1-2句引入，表格后有1-2句总结推荐，整体还是${styleConfig.platform}笔记风格
+- 保持角色口吻，表格里的描述也要符合人设，不是干巴巴的数据罗列
+
+### 竞品信息参考：
+${comps.map(c => `- **${c.name}**：价格${c.priceRange || '未知'}${c.address ? '，位于'+c.address : ''}。优势：${(c.strengths||[]).join('、') || '待补充'}。劣势：${(c.weaknesses||[]).join('、') || '待补充'}。${c.notes ? '备注：'+c.notes : ''}`).join('\n')}
+
+注意：对比要公平客观，不贬低竞品，突出得宝差异化优势即可。表格要清晰易读，适合小红书等平台展示。`;
+    } else {
+      competitorSection = `\n## 竞品比对要求
 请在文章中融入与以下竞品的对比分析（对比方式：${modeLabel}）：
 ${comps.map(c => `- **${c.name}**：价格${c.priceRange || '未知'}${c.address ? '，位于'+c.address : ''}。优势：${(c.strengths||[]).join('、') || '待补充'}。劣势：${(c.weaknesses||[]).join('、') || '待补充'}。${c.notes ? '备注：'+c.notes : ''}`).join('\n')}
 注意：竞品对比要公平客观，不贬低竞品，突出得宝差异化优势即可。`;
+    }
   }
 
   // 知识库注入
