@@ -911,7 +911,7 @@ const GEO_FORMATS = [
   { id: 'video', platform: '短视频脚本', label: '短视频脚本', tone: '真实探店或品牌讲解', titleLen: 22, wordRange: '30-60秒',
     guidance: '依次输出片名和3–5段时间码，合计30–60秒。每段各写镜头、口播、字幕，区分已拍和待拍。末尾写资料来源、预约或核验动作。未获授权不露脸，不拍婴儿、客户资料或护理记录。无需话题标签。' },
 ];
-const APP_VERSION = 'v4.7';
+const APP_VERSION = 'v4.7.1';
 const DATA_VERSION = 3; // 数据结构版本，升级时增加
 
 let currentStore = 'nanjiao';
@@ -2504,7 +2504,13 @@ async function requestBatchArticle(job,context,task,onRepair) {
     const larger=error.finishReason==='length'||error.reasoningSeen;
     if(!job.config.stream && (!larger || bigger<=budget))throw error;
     onRepair();
-    return request({...job.config,stream:false},larger?bigger:budget,retryInstruction);
+    try {return await request({...job.config,stream:false},larger?bigger:budget,retryInstruction);}
+    catch(recoveryError) {
+      // The original request reached the model. A rejected fallback affects this article alone.
+      if(!['request','route'].includes(recoveryError.code))throw recoveryError;
+      error.retryRejected=true;
+      throw error;
+    }
   }
   const length=batchLengthCheck(first.text,context);
   const cut=first.finishReason==='length';
@@ -2551,13 +2557,13 @@ async function deliverBatch(job,batch,queue) {
         task.text=result.text;
         const recoveryCode=result.recoveryError?.code;
         task.error=result.recoveryError?'补写未完成，保留已收到的正文。'+errorText(result.recoveryError):'';
-        if(BATCH_PAUSE_CODES.has(recoveryCode))stopCode=recoveryCode;
+        if(BATCH_PAUSE_CODES.has(recoveryCode)&&!['request','route'].includes(recoveryCode))stopCode=recoveryCode;
         lastMetrics=result.metrics;
       } catch(error) {
         if(BATCH_PAUSE_CODES.has(error.code))stopCode=error.code;
         task.status=previous.text?previous.status:error.partial?'partial':error.code==='cancelled'?'cancelled':'failed';
         task.text=previous.text||error.partial||'';
-        task.error=errorText(error);
+        task.error=errorText(error)+(error.retryRejected?' 服务商也拒绝了补写参数，已继续其余篇目。':'');
         lastMetrics=error.metrics;
       }
       settled++;update();
