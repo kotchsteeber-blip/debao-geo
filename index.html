@@ -4,355 +4,211 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>得宝 GEO 内容工坊</title>
+<link rel="preload" href="./api-client.js" as="script">
 <style>
-*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{
-  --navy:#1a3a5c;--navy-light:#234b73;--gold:#c9a96e;--gold-light:#f5ecd7;
-  --bg:#f5f6f8;--card:#fff;--text:#2d3436;--text-light:#636e72;--border:#e0e4e8;
-  --danger:#e17055;--success:#00b894;--accent:#0984e3;--shadow:0 2px 12px rgba(0,0,0,.08);
-  --radius:8px;--nav-height:56px;--panel-gap:16px;
+*,*::before,*::after{box-sizing:border-box}
+:root{color-scheme:light;--paper:#f5f2eb;--card:#fffefa;--ink:#212d28;--muted:#56635b;--pine:#173c32;--pine-strong:#0e3027;--mint:#e5eee6;--copper:#8a5033;--sand:#f3e8da;--line:#dddcd1;--danger:#9a382a;--success:#206347;--navy:var(--pine);--navy-light:var(--pine-strong);--gold:var(--copper);--gold-light:var(--sand);--bg:var(--paper);--text:var(--ink);--text-light:var(--muted);--border:var(--line);--border-light:var(--line);--accent:var(--pine);--radius:12px;--wrap:1440px;--shadow:0 12px 32px #25372c0b}
+[hidden]{display:none!important}html{scrollbar-gutter:stable}body{margin:0;min-height:100vh;background:var(--paper);color:var(--ink);font:15px/1.55 "Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif}button,input,select,textarea{font:inherit}button{cursor:pointer;color:inherit}button:disabled{opacity:.55;cursor:default}button,summary,a,input,select,textarea{outline-offset:3px} :focus-visible{outline:2px solid var(--copper)}::selection{background:#d6e5d7;color:var(--pine-strong)}
+h1,h2,h3,h4,p{margin:0}a{color:var(--pine)}.skip-link{position:fixed;top:8px;left:8px;z-index:400;transform:translateY(-180%);background:var(--card);padding:8px 16px;border-radius:8px}.skip-link:focus{transform:none}
+.icon-defs{position:absolute;width:0;height:0;overflow:hidden}.icon{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:middle}.icon-sm{width:15px;height:15px}
+.shell{width:min(100% - 64px,var(--wrap));margin-inline:auto}.app-header{background:var(--card);border-bottom:1px solid var(--line);position:relative;z-index:5}.topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:68px}.brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--pine);font-size:15px;font-weight:700}.brand-mark{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;background:var(--pine);color:var(--card)}.brand-mark .icon{width:22px;height:22px}.brand-sub{display:block;font:600 9px/1.3 "Georgia",serif;letter-spacing:.19em;color:var(--muted);margin-top:2px}.header-actions,.action-row,.tool-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.api-state{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}.api-state::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--copper)}.api-state.ready::before{background:var(--success)}.tool-menu{position:relative}.tool-menu>summary{list-style:none}.tool-menu>summary::-webkit-details-marker{display:none}.tool-popover{position:absolute;z-index:10;right:0;top:calc(100% + 8px);min-width:168px;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:0 12px 30px #173c3220;display:grid;gap:2px}.tool-popover button{border:0;text-align:left;background:none;border-radius:6px;padding:8px 12px;font-size:13px}.tool-popover button:hover{background:var(--mint)}
+.studio{padding-block:24px 32px}.intro{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:end;justify-content:space-between;gap:24px;border-radius:16px;background:var(--pine);color:#fffefa;padding:24px 28px;margin-bottom:20px}.intro-art{position:absolute;z-index:-1;inset:0 0 0 auto;height:100%;width:min(70%,680px);opacity:.53;pointer-events:none}.eyebrow{font:700 10px/1.3 Georgia,serif;letter-spacing:.25em;color:#ead8ae}.intro h1{font-family:"Songti SC","SimSun","Noto Serif CJK SC",Georgia,serif;font-size:clamp(25px,3.1vw,41px);line-height:1.2;letter-spacing:-.025em;margin-block:8px}.intro p{color:#e5eee4;font-size:13px}.store-control{display:grid;gap:7px;align-self:auto;min-width:max-content}.store-control>span{font-size:11px;color:#e5eee4}.store-switch{display:inline-flex;gap:4px;padding:4px;border:1px solid #729083;border-radius:10px;background:#12362b}.store-switch button{border:0;color:#ebf1e9;background:none;border-radius:6px;padding:7px 13px;white-space:nowrap;font-size:13px}.store-switch button.active{color:var(--pine-strong);background:#f5eee0;font-weight:700}
+.workspace{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start;gap:20px}.panel{min-width:0;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:var(--shadow)}.panel-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line)}.panel-title{display:flex;align-items:center;gap:10px;min-width:0}.panel-index{display:grid;place-items:center;width:33px;height:33px;border-radius:9px;background:var(--mint);color:var(--pine);font:700 15px Georgia,serif;flex:none}.panel-header h2{color:var(--pine);font-size:18px;letter-spacing:-.02em}.panel-header p{color:var(--muted);font-size:12px}.panel-body{padding:16px 20px;min-width:0}.right-panel{position:sticky;top:16px}
+.tabs{display:flex;gap:4px;padding:4px;background:#efece3;border-radius:9px;margin-bottom:16px}.tab{flex:1;min-height:37px;background:none;border:1px solid transparent;border-radius:7px;color:var(--muted);font-weight:600;font-size:13px}.tab.active{background:var(--card);color:var(--pine);border-color:#dfdbce;box-shadow:0 1px 3px #173c3210}.tab-content:not(.active){display:none}
+.section-head,.field-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.section-head{margin-bottom:7px}.section-head h3,.field-head>span,.form-group>label{color:var(--pine);font-size:13px;font-weight:700}.section-head small,.field-note,.filter-label{font-size:12px;color:var(--muted)}.section-kicker{font:700 10px Georgia,serif;letter-spacing:.14em;color:var(--copper);margin-right:6px}.persona-filter-bar,.chip-group,.compare-mode-selector{display:flex;flex-wrap:wrap;gap:6px}.persona-tools{margin-block:8px}.persona-tools>summary,.utility>summary{cursor:pointer;font-size:12px;color:var(--pine);font-weight:700}.persona-tools>input{margin:8px 0}.persona-count{color:var(--muted);font-size:11px}.persona-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.persona-card{min-width:0;text-align:left;display:flex;gap:8px;align-items:center;min-height:52px;padding:7px 8px;border:1px solid var(--line);border-radius:9px;background:#fffefa}.persona-card.selected,.competitor-card.selected,.knowledge-card.selected{border-color:#638574;background:var(--mint)}.persona-mark{width:26px;height:26px;flex:none;display:grid;place-items:center;border-radius:7px;background:#eeeadd;color:var(--pine);font-size:12px;font-weight:700}.persona-info{min-width:0}.persona-info .name{display:block;font-size:12px;font-weight:700;color:var(--pine);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.persona-info .tagline{display:block;font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.persona-card:hover,.competitor-card:hover,.chip:hover,.style-btn:hover,.compare-mode-btn:hover,.filter-tag:hover{border-color:#809887}.persona-more{margin-top:7px}.persona-category-tag,.comp-tag,.kw-cat,.badge{display:inline-flex;padding:2px 6px;border-radius:5px;background:var(--mint);color:var(--pine);font-size:11px;white-space:nowrap}
+.form-group{margin-bottom:12px}.form-group>label{display:block;margin-bottom:5px}.field-head{margin-bottom:6px}.form-group input:not([type=checkbox]),.form-group select,.form-group textarea,.persona-tools input,.modal input:not([type=checkbox]),.modal select,.modal textarea{max-width:100%;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fffefa;color:var(--ink);font-size:13px}.form-group textarea,.modal textarea{min-height:67px;resize:vertical}::placeholder{color:#67736c}.field-stack{display:grid;grid-template-columns:1fr;gap:0}.form-divider{border-top:1px solid var(--line);margin:14px 0 12px}.style-selector{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.chip,.style-btn,.filter-tag,.compare-mode-btn{display:inline-flex;align-items:center;justify-content:center;min-height:31px;padding:4px 8px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--pine);font-size:12px;text-align:center;overflow-wrap:anywhere}.chip.selected,.style-btn.selected,.filter-tag.active,.compare-mode-btn.selected{background:var(--mint);border-color:#6d8a77;font-weight:700}
+.utility{border-top:1px solid var(--line);padding:9px 0}.utility>summary{font-size:13px}.utility[open]>summary{margin-bottom:9px}.utility-hint{margin-left:4px;font-weight:400;color:var(--muted);font-size:11px}.utility .form-group:last-child{margin-bottom:0}.advanced-stack .utility{padding:7px 0}.comp-checkbox{width:18px;text-align:center;flex:none;color:var(--pine)}.competitor-card,.knowledge-card{display:flex;gap:8px;padding:8px;border:1px solid var(--line);border-radius:8px;margin-top:5px;background:var(--card);cursor:pointer;min-width:0;overflow-wrap:anywhere}.competitor-info,.kw-body{min-width:0;flex:1}.comp-name,.kw-title{font-weight:700;color:var(--pine);font-size:13px}.comp-meta,.kw-content,.import-hint,.api-key-hint{color:var(--muted);font-size:12px}.comp-tags,.comp-actions,.selected-items{display:flex;gap:4px;flex-wrap:wrap}.selected-item{font-size:12px;color:var(--pine);background:var(--mint);padding:3px 6px;border-radius:5px}.remove{border:0;background:none;color:inherit;font-size:14px}.empty-state{padding:12px;color:var(--muted);font-size:12px;background:var(--paper);border-radius:8px}.kw-icon{display:none}
+.submit-wrap{padding-top:8px}.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:6px 11px;border:1px solid transparent;border-radius:8px;background:transparent;font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap;max-width:100%}.btn-outline{color:var(--pine);border-color:var(--line);background:var(--card)}.btn-outline:hover,.btn-quiet:hover{background:var(--mint);border-color:#bccdbe}.btn-quiet{color:var(--pine);border-color:transparent}.btn-sm{font-size:12px;min-height:31px;padding:5px 8px}.btn-xs{font-size:11px;min-height:28px;padding:3px 7px}.btn-primary,.btn-gold{background:var(--pine);color:#fffefa}.btn-primary:hover,.btn-gold:hover{background:var(--pine-strong)}.btn-gold{width:100%;min-height:44px;font-size:15px}.btn-stop{border-color:#d0a495;color:var(--danger);background:#fff6f1}
+.result-meta{display:flex;gap:9px;align-items:center;justify-content:space-between;margin-bottom:9px;color:var(--muted);font-size:12px}.result-area{min-height:330px;padding:18px;background:#fbfaf4;border:1px solid #e4dfd2;border-radius:11px;white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.85 "Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif}.result-area:not(:empty){max-height:58vh;overflow-y:auto}.result-empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:8px;padding:18px;pointer-events:none;color:var(--muted);font-size:13px}.result-empty .icon{width:34px;height:34px;margin-inline:auto;color:var(--copper);stroke-width:1.35}.result-empty strong{font-size:17px;color:var(--pine)}.result-wrap{position:relative}.result-area:not(:empty)+.result-empty,.result-wrap.is-busy .result-empty{display:none}.generation-status{color:var(--pine);background:var(--mint);border-radius:8px;font-size:12px;padding:8px 10px;margin-bottom:8px}.loading-spinner{display:none;align-items:center;gap:6px;color:var(--muted);font-size:12px}.loading-spinner.show{display:inline-flex}.spinner{width:13px;height:13px;border:2px solid #cddbd0;border-top-color:var(--pine);border-radius:50%;animation:spin .85s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.check-list{display:grid;gap:5px;margin-block:10px;color:var(--ink);font-size:12px}.check-list:empty{display:none}.check-item{padding:4px 8px;border-radius:6px;background:#f2f2e9}.check-item.pass{color:var(--success)}.check-item.warn{color:#82471f}.draft-actions{justify-content:space-between;margin-top:12px}.draft-actions .tool-row{gap:4px}.draft-actions small{color:var(--muted);font-size:11px}.batch-review{margin-top:12px;display:grid;gap:8px}.batch-review details{border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--card);min-width:0}.batch-review summary{cursor:pointer;font-size:13px;font-weight:600}.batch-review .draft-preview{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;margin:8px 0;max-height:280px;overflow-y:auto}.batch-review .review-note{font-size:12px;color:var(--muted);margin-top:6px}.batch-progress{margin-top:10px;color:var(--muted);font-size:12px}.progress-bar{height:4px;background:var(--line);border-radius:4px;overflow:hidden;margin:6px 0}.progress-fill{height:100%;background:var(--success)}
+.modal-overlay{display:none;position:fixed;inset:0;z-index:200;background:#132a22a6;padding:16px;align-items:center;justify-content:center}.modal-overlay.show{display:flex}.modal{width:min(100%,680px);max-height:calc(100dvh - 32px);overflow:auto;background:var(--card);border-radius:14px;padding:20px;box-shadow:0 14px 50px #071e1a40}.modal h3{color:var(--pine);font-family:"Songti SC","SimSun",Georgia,serif;font-size:22px;margin-bottom:15px;padding-bottom:8px;border-bottom:1px solid var(--line)}.modal .btn{margin-top:6px}.modal .form-group .btn{margin-top:3px}.toast{position:fixed;bottom:20px;left:50%;max-width:calc(100vw - 32px);width:max-content;transform:translateX(-50%);z-index:300;padding:8px 14px;border-radius:9px;background:var(--pine-strong);color:#fffefa;font-size:13px;opacity:0;pointer-events:none}.toast.show{opacity:1}.studio-footer{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:11px;margin-top:15px}.studio-footer button{padding:0;border:0;background:none;color:var(--pine);text-decoration:underline;text-underline-offset:3px}
+@media(max-width:960px){.shell{width:calc(100% - 32px)}.workspace{grid-template-columns:minmax(0,1fr);gap:14px}.right-panel{position:static}.result-area{min-height:265px}.result-area:not(:empty){max-height:none}}
+@media(max-width:560px){.shell{width:calc(100% - 24px)}.topbar{min-height:57px;gap:6px}.brand{gap:6px;font-size:13px}.brand-mark{width:29px;height:29px}.brand-mark .icon{width:18px;height:18px}.brand-sub,.api-state{display:none}.header-actions{gap:3px}.header-actions .btn{min-height:37px;padding:4px 6px;font-size:12px}.header-actions .icon{display:none}.studio{padding-top:12px}.intro{align-items:start;flex-direction:column;gap:12px;padding:16px;margin-bottom:12px}.intro p{font-size:12px}.intro-art{width:100%}.store-control{gap:3px}.store-switch button{padding:5px 10px;min-height:32px}.panel-header,.panel-body{padding:12px}.panel-header{align-items:flex-start}.panel-header h2{font-size:16px}.panel-index{width:28px;height:28px;font-size:13px}.panel-header p,.result-meta{font-size:11px}.right-panel .panel-header{flex-wrap:wrap}.result-area{padding:12px;min-height:235px}.style-selector{grid-template-columns:repeat(2,minmax(0,1fr))}.persona-list{gap:5px}.persona-card{gap:5px;padding:6px;min-height:47px}.persona-mark{width:21px;height:21px}.draft-actions small{display:none}.modal{padding:16px}.intro h1{font-size:27px}}
+@media(min-height:520px){
+  html{scroll-padding-bottom:82px}
+  .submit-wrap{position:sticky;bottom:0;z-index:2;margin-bottom:-8px;padding:10px 0 max(8px,env(safe-area-inset-bottom));background:var(--card);box-shadow:0 -6px 8px -4px #173c3212}
 }
-body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);line-height:1.6;min-height:100vh}
-.app-header{background:var(--navy);height:var(--nav-height);display:flex;align-items:center;justify-content:space-between;padding:0 24px;position:sticky;top:0;z-index:100;box-shadow:0 2px 8px rgba(0,0,0,.15)}
-.app-header .logo{display:flex;align-items:center;gap:10px;color:#fff;font-size:18px;font-weight:700;white-space:nowrap}
-.app-header .logo span{font-size:14px;font-weight:400;color:var(--gold);margin-left:8px}
-.header-actions{display:flex;align-items:center;gap:10px}
-.store-switch{display:flex;background:rgba(255,255,255,.12);border-radius:20px;overflow:hidden}
-.store-switch button{padding:6px 16px;border:none;background:transparent;color:rgba(255,255,255,.7);font-size:13px;cursor:pointer;transition:.2s;white-space:nowrap}
-.store-switch button.active{background:#4CAF50 !important;color:#fff !important;font-weight:700;box-shadow:0 2px 12px rgba(76,175,80,.6),inset 0 0 0 2px rgba(255,255,255,.4);transform:scale(1.02)}
-.btn-icon{width:36px;height:36px;border:none;background:rgba(255,255,255,.15);color:#fff;border-radius:50%;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;transition:.2s}
-.btn-icon:hover{background:rgba(255,255,255,.25)}
-.btn-icon-text{padding:6px 14px;border:none;background:rgba(255,255,255,.15);color:#fff;border-radius:20px;cursor:pointer;font-size:13px;transition:.2s;white-space:nowrap}
-.btn-icon-text:hover{background:rgba(255,255,255,.25)}
-.main-container{max-width:1400px;margin:0 auto;padding:var(--panel-gap);display:grid;grid-template-columns:300px 1fr 380px;gap:var(--panel-gap);min-height:calc(100vh - var(--nav-height) - 32px)}
-.panel{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column}
-.panel-header{padding:14px 16px;border-bottom:2px solid var(--gold);display:flex;align-items:center;justify-content:space-between}
-.panel-header h3{font-size:15px;color:var(--navy);font-weight:700}
-.panel-body{flex:1;overflow-y:auto;padding:12px}
-.left-panel .panel-body{max-height:calc(100vh - 200px)}
-.center-panel .panel-body{max-height:calc(100vh - 200px)}
-.right-panel .panel-body{max-height:calc(100vh - 200px)}
-
-/* 左栏 Tab */
-.left-tabs{display:flex;border-bottom:1.5px solid var(--border)}
-.left-tab{flex:1;padding:10px 8px;font-size:13px;cursor:pointer;text-align:center;border-bottom:2px solid transparent;transition:.2s;color:var(--text-light)}
-.left-tab:hover{color:var(--navy)}
-.left-tab.active{color:var(--navy);border-bottom-color:var(--gold);font-weight:600}
-.left-tab-content{display:none}
-.left-tab-content.active{display:block}
-
-/* 角色卡片 */
-.persona-card{padding:12px;border:1.5px solid var(--border);border-radius:var(--radius);margin-bottom:8px;cursor:pointer;transition:.2s;display:flex;align-items:flex-start;gap:10px}
-.persona-card:hover{border-color:var(--gold);background:var(--gold-light)}
-.persona-card.selected{border-color:var(--navy);background:#eef4fa;box-shadow:inset 0 0 0 1px var(--navy)}
-.persona-emoji{font-size:28px;flex-shrink:0;line-height:1}
-.persona-info{flex:1;min-width:0}
-.persona-info .name{font-size:14px;font-weight:600;color:var(--navy)}
-.persona-info .tagline{font-size:12px;color:var(--text-light);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-
-/* 角色筛选标签 */
-.persona-filter-bar{margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--border-light);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.filter-label{font-size:12px;color:var(--text-light);margin-right:2px}
-.filter-tag{padding:4px 10px;border:1px solid var(--border);border-radius:12px;font-size:12px;background:#fff;cursor:pointer;transition:.2s;color:var(--text-light)}
-.filter-tag:hover{border-color:var(--gold);color:var(--gold)}
-.filter-tag.active{background:var(--navy);color:#fff;border-color:var(--navy)}
-.persona-category-tag{display:inline-block;padding:1px 6px;background:var(--gold-light);color:var(--gold);border-radius:4px;font-size:10px;margin-right:4px}
-
-/* 竞品卡片 */
-.competitor-card{padding:10px 12px;border:1.5px solid var(--border);border-radius:var(--radius);margin-bottom:6px;cursor:pointer;transition:.2s;display:flex;align-items:flex-start;gap:10px;position:relative}
-.competitor-card:hover{border-color:var(--gold);background:var(--gold-light)}
-.competitor-card.selected{border-color:var(--navy);background:#eef4fa;box-shadow:inset 0 0 0 1px var(--navy)}
-.competitor-card .comp-checkbox{width:18px;height:18px;border:2px solid var(--border);border-radius:4px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:11px;transition:.2s;margin-top:2px}
-.competitor-card.selected .comp-checkbox{background:var(--navy);border-color:var(--navy);color:#fff}
-.competitor-info{flex:1;min-width:0;word-break:break-word;overflow-wrap:break-word}
-.competitor-info .comp-name{font-size:13px;font-weight:600;color:var(--navy);line-height:1.5;margin-bottom:4px;word-break:break-word;overflow-wrap:break-word;white-space:normal}
-.competitor-info .comp-meta{font-size:11px;color:var(--text-light);line-height:1.6;word-break:break-word;overflow-wrap:break-word;white-space:normal;margin-bottom:6px}
-.competitor-card .comp-tags{display:flex;gap:4px;flex-wrap:wrap}
-.comp-tag{font-size:10px;padding:2px 6px;background:var(--gold-light);color:var(--navy);border-radius:8px;white-space:normal;word-break:break-word}
-.comp-actions{display:flex;gap:4px;flex-shrink:0;position:absolute;top:8px;right:8px}
-
-/* 知识条目 */
-.knowledge-card{padding:10px 12px;border:1.5px solid var(--border);border-radius:var(--radius);margin-bottom:6px;display:flex;align-items:flex-start;gap:8px;transition:.2s}
-.knowledge-card:hover{border-color:var(--gold)}
-.knowledge-card .kw-icon{font-size:20px;flex-shrink:0;margin-top:1px}
-.knowledge-card .kw-body{flex:1;min-width:0}
-.knowledge-card .kw-title{font-size:13px;font-weight:600;color:var(--navy)}
-.knowledge-card .kw-content{font-size:12px;color:var(--text-light);margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.knowledge-card .kw-cat{font-size:10px;padding:1px 6px;border-radius:6px;background:var(--accent);color:#fff;white-space:nowrap}
-
-/* 折叠区域 */
-.collapse-header{display:flex;align-items:center;justify-content:space-between;padding:10px 0;cursor:pointer;user-select:none;border-top:1px dashed var(--border);margin-top:8px}
-.collapse-header h4{font-size:13px;color:var(--navy);display:flex;align-items:center;gap:6px}
-.collapse-header .arrow{transition:.2s;font-size:10px}
-.collapse-header.open .arrow{transform:rotate(90deg)}
-.collapse-body{display:none;padding-bottom:8px}
-.collapse-body.show{display:block}
-
-/* 表单 */
-[hidden]{display:none!important}
-.form-group{margin-bottom:14px}
-.form-group label{display:block;font-size:13px;font-weight:600;color:var(--navy);margin-bottom:6px}
-.form-group select,.form-group input,.form-group textarea{width:100%;padding:8px 12px;border:1.5px solid var(--border);border-radius:6px;font-size:13px;font-family:inherit;background:#fff;transition:.2s}
-.form-group select:focus,.form-group input:focus,.form-group textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(9,132,227,.1)}
-.form-group textarea{resize:vertical;min-height:60px}
-.chip-group{display:flex;flex-wrap:wrap;gap:6px}
-.chip{padding:5px 12px;border:1.5px solid var(--border);border-radius:16px;font-size:12px;cursor:pointer;transition:.2s;white-space:nowrap;user-select:none}
-.chip:hover{border-color:var(--gold)}
-.chip.selected{background:var(--navy);color:#fff;border-color:var(--navy)}
-.style-selector{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.style-btn{padding:10px;border:1.5px solid var(--border);border-radius:var(--radius);text-align:center;cursor:pointer;transition:.2s;font-size:13px;font-weight:500}
-.style-btn:hover{border-color:var(--gold);background:var(--gold-light)}
-.style-btn.selected{border-color:var(--navy);background:var(--navy);color:#fff}
-.compare-mode-selector{display:flex;gap:6px}
-.compare-mode-btn{padding:6px 12px;border:1.5px solid var(--border);border-radius:16px;font-size:12px;cursor:pointer;transition:.2s;white-space:nowrap}
-.compare-mode-btn:hover{border-color:var(--gold)}
-.compare-mode-btn.selected{background:var(--navy);color:#fff;border-color:var(--navy)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 20px;border:none;border-radius:var(--radius);font-size:14px;font-weight:600;cursor:pointer;transition:.2s}
-.btn-primary{background:var(--navy);color:#fff;width:100%}
-.btn-primary:hover{background:var(--navy-light)}
-.btn-primary:disabled{opacity:.5;cursor:not-allowed}
-.btn-outline{background:#fff;color:var(--navy);border:1.5px solid var(--navy)}
-.btn-outline:hover{background:#f0f4f8}
-.btn-sm{padding:6px 12px;font-size:12px}
-.btn-xs{padding:3px 8px;font-size:11px}
-.btn-gold{background:var(--gold);color:var(--navy);font-weight:700}
-.btn-gold:hover{background:#d4b87a}
-.result-area{background:#fafbfc;border:1.5px solid var(--border);border-radius:var(--radius);padding:16px;min-height:200px;max-height:500px;overflow-y:auto;font-size:14px;line-height:1.8;white-space:pre-wrap;word-break:break-word}
-.result-area:empty::before{content:'点击「生成文章」后，结果将在这里显示';color:var(--text-light);font-size:13px}
-.batch-review{margin-top:12px;display:grid;gap:8px}
-.batch-review details{border:1px solid var(--border);border-radius:6px;padding:8px;background:#fff;min-width:0}
-.batch-review summary{cursor:pointer;font-size:13px;font-weight:600}
-.batch-review .draft-preview{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;margin:8px 0;max-height:280px;overflow-y:auto}
-.batch-review .review-note{font-size:12px;color:var(--text-light);margin-top:6px}
-.check-list{font-size:12px;margin-top:12px}
-.check-item{display:flex;align-items:center;gap:6px;padding:4px 0}
-.check-item.pass{color:var(--success)}
-.check-item.warn{color:var(--danger)}
-.badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
-.badge-info{background:#e8f4fd;color:var(--accent)}
-.badge-warn{background:#fff3e0;color:#e67e22}
-.badge-success{background:#e0f7ef;color:var(--success)}
-.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:200;align-items:center;justify-content:center}
-.modal-overlay.show{display:flex}
-.modal{background:var(--card);border-radius:12px;padding:24px;max-width:700px;width:90%;max-height:85vh;overflow-y:auto;box-shadow:0 8px 32px rgba(0,0,0,.2)}
-.modal h3{font-size:16px;color:var(--navy);margin-bottom:16px;padding-bottom:8px;border-bottom:2px solid var(--gold)}
-.modal .btn{margin-top:16px}
-.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 24px;border-radius:20px;font-size:13px;z-index:300;opacity:0;transition:.3s;pointer-events:none}
-.toast.show{opacity:1}
-.loading-spinner{display:none;text-align:center;padding:40px}
-.loading-spinner.show{display:block}
-.spinner{border:3px solid var(--border);border-top:3px solid var(--navy);border-radius:50%;width:32px;height:32px;animation:spin .8s linear infinite;margin:0 auto 12px}
-@keyframes spin{to{transform:rotate(360deg)}}
-.article-actions{display:flex;gap:8px;margin-top:12px}
-.empty-state{text-align:center;padding:32px 16px;color:var(--text-light)}
-.empty-state .emoji{font-size:40px;margin-bottom:8px}
-.tabs{display:flex;border-bottom:1.5px solid var(--border);margin-bottom:12px}
-.tab{padding:8px 16px;font-size:13px;cursor:pointer;border-bottom:2px solid transparent;transition:.2s;color:var(--text-light)}
-.tab:hover{color:var(--navy)}
-.tab.active{color:var(--navy);border-bottom-color:var(--gold);font-weight:600}
-.tab-content{display:none}
-.tab-content.active{display:block}
-.batch-progress{margin-top:12px}
-.batch-progress .progress-bar{height:4px;background:var(--border);border-radius:2px;overflow:hidden;margin:8px 0}
-.batch-progress .progress-fill{height:100%;background:var(--gold);border-radius:2px;transition:.3s}
-.api-key-hint{font-size:12px;color:var(--text-light);margin-top:4px}
-.import-hint{font-size:12px;color:var(--text-light);margin-top:6px;line-height:1.6}
-.selected-items{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
-.selected-item{padding:3px 10px;background:var(--navy);color:#fff;border-radius:12px;font-size:12px;display:flex;align-items:center;gap:4px}
-.selected-item .remove{cursor:pointer;font-size:14px;opacity:.7}
-.selected-item .remove:hover{opacity:1}
-@media(max-width:1024px){
-  .main-container{grid-template-columns:1fr 1fr}
-  .right-panel{grid-column:1/-1}
+@media(max-width:560px){
+  .chip,.style-btn,.filter-tag,.compare-mode-btn,.btn-xs{min-height:36px}
+  .persona-info .tagline{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere}
+  .form-group input:not([type=checkbox]),.form-group select,.form-group textarea,.persona-tools input,.modal input:not([type=checkbox]),.modal select,.modal textarea{font-size:16px}
 }
-@media(max-width:768px){
-  .main-container{grid-template-columns:1fr;padding:8px}
-  .app-header{padding:0 12px}
-  .app-header .logo{font-size:14px}
-  .left-panel,.center-panel,.right-panel{grid-column:1}
-  .left-panel .panel-body,.center-panel .panel-body,.right-panel .panel-body{max-height:none}
-  .style-selector{grid-template-columns:repeat(4,1fr)}
-  .btn-icon-text{font-size:11px;padding:4px 10px}
-}
+@media(prefers-reduced-motion:reduce){.spinner{animation:none}}
 </style>
 </head>
 <body>
 
+<a class="skip-link" href="#configure">跳到写作配置</a>
+<svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <!-- Stroke icons adapted from Lucide (ISC). -->
+  <symbol id="i-feather" viewBox="0 0 24 24"><path d="M20.24 12.24a6 6 0 0 0-8.48-8.48L3 12.5V21h8.5ZM16 8 2 22M9 15h7"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="var(--card)"/><circle cx="16" cy="17" r="2" fill="var(--card)"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8ZM14 2v6h6M8 13h8M8 17h6"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 4H6a2 2 0 0 0-2 2v10"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-5-5 5 5-5 5"/></symbol>
+</svg>
 <header class="app-header">
-  <div class="logo">🌙 得宝 GEO 内容工坊<span>| 多店多平台种草引擎</span></div>
-  <div class="header-actions">
-    <div class="store-switch" id="storeSwitch">
-      <button data-store="nanjiao" class="active">🏠 南郊店</button>
-      <button data-store="debao">🏡 德宝店</button>
+  <div class="shell topbar">
+    <a class="brand" href="#studio"><span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-feather"/></svg></span><span>得宝内容工坊<span class="brand-sub">DEBAO STUDIO</span></span></a>
+    <div class="header-actions">
+      <span class="api-state" id="apiState">API 未配置</span>
+      <button type="button" class="btn btn-outline" onclick="openModal('apiModal')"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>API 设置</button>
+      <details class="tool-menu" id="toolMenu">
+        <summary class="btn btn-quiet">资料管理 <svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+        <div class="tool-popover">
+          <button type="button" onclick="openModal('knowledgeModal')">知识库</button>
+          <button type="button" onclick="openModal('personaModal')">角色管理</button>
+          <button type="button" onclick="openModal('sellingPointModal')">卖点管理</button>
+          <button type="button" onclick="openModal('promptModal')">门店提示词</button>
+          <button type="button" id="versionBtn" onclick="openModal('versionModal')">备份与版本</button>
+        </div>
+      </details>
     </div>
-    <button class="btn-icon-text" onclick="openModal('knowledgeModal')" title="成长知识库">🌱 知识库</button>
-    <button class="btn-icon" onclick="openModal('apiModal')" title="API设置">⚙️</button>
-    <button class="btn-icon" onclick="openModal('promptModal')" title="提示词管理">📝</button>
-    <button class="btn-icon" onclick="openModal('sellingPointModal')" title="卖点管理">🎯</button>
-    <button class="btn-icon" onclick="openModal('personaModal')" title="角色管理">👤</button>
-    <button class="btn-icon-text" id="versionBtn" onclick="openModal('versionModal')" title="版本管理">📦 v3.1</button>
   </div>
 </header>
-
-<div class="main-container">
-
-  <!-- 左栏：角色 / 竞品 Tab -->
-  <div class="panel left-panel">
-    <div class="left-tabs">
-      <div class="left-tab active" data-left-tab="persona">🎭 种草角色</div>
-      <div class="left-tab" data-left-tab="competitor">🏢 竞品资料库</div>
+<main class="shell studio" id="studio">
+  <section class="intro" aria-labelledby="studioTitle">
+    <svg class="intro-art" viewBox="0 0 600 180" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+      <g fill="none" stroke="#a5beaa" stroke-width=".7">
+        <path d="M101 180C203 176 271 134 318 94S445-13 591 26M145 180C223 167 280 139 336 93S471-8 612 42M184 180C248 160 309 129 356 88S490 8 624 64M228 182C297 149 338 120 381 85S511 23 624 80"/>
+        <path d="M270 188C339 159 368 125 418 86S529 46 632 101M319 195C389 156 413 121 445 98S550 69 630 120M375 192C418 171 449 138 481 116S561 100 637 134M422 190C477 163 500 119 567 137S601 147 638 151"/>
+        <circle cx="476" cy="45" r="33" stroke="#e6c996"/><path d="M476 4v82m-41-41h82" stroke="#e6c996" opacity=".6"/>
+      </g>
+    </svg>
+    <div>
+      <div class="eyebrow">DEBAO CONTENT WORKSPACE</div>
+      <h1 id="studioTitle">得宝 GEO 内容工坊</h1>
+      <p>为两家门店撰写平台内容，集中生成、审稿与保存。</p>
     </div>
-    <div class="panel-body">
-      <!-- 角色列表 -->
-      <div class="left-tab-content active" id="left-tab-persona">
-        <div style="display:flex;justify-content:flex-end;gap:6px;margin-bottom:8px">
-          <button class="btn btn-sm btn-outline" onclick="addNewPersona()">➕ 新增</button>
-          <button class="btn btn-sm btn-outline" onclick="randomPersona()">🎲 随机</button>
-        </div>
-        <div class="persona-filter-bar" id="personaFilterBar">
-          <span class="filter-label">分类：</span>
-          <button class="filter-tag active" data-filter="all" onclick="filterPersonas('all')">全部</button>
-          <button class="filter-tag" data-filter="经典" onclick="filterPersonas('经典')">经典</button>
-          <button class="filter-tag" data-filter="年代" onclick="filterPersonas('年代')">年代</button>
-          <button class="filter-tag" data-filter="星座" onclick="filterPersonas('星座')">星座</button>
-          <button class="filter-tag" data-filter="地域" onclick="filterPersonas('地域')">地域</button>
-          <button class="filter-tag" data-filter="新广州人" onclick="filterPersonas('新广州人')">新广州人</button>
-        </div>
-        <div id="personaList"></div>
-      </div>
-      <!-- 竞品列表 -->
-      <div class="left-tab-content" id="left-tab-competitor">
-        <div style="display:flex;gap:6px;margin-bottom:8px">
-          <button class="btn btn-sm btn-outline" onclick="openCompetitorEdit()">➕ 新增</button>
-          <button class="btn btn-sm btn-outline" onclick="openCompetitorImport()">📥 导入</button>
-        </div>
-        <div id="competitorList"></div>
-        <div id="competitorCompareConfig" style="display:none;margin-top:12px;padding:10px;background:#fafbfc;border-radius:var(--radius)">
-          <label style="font-size:12px;font-weight:600;color:var(--navy);display:block;margin-bottom:6px">📊 对比写法</label>
-          <div class="compare-mode-selector" id="compareModeSelector"></div>
-        </div>
+    <div class="store-control">
+      <span id="storeLabel">当前门店</span>
+      <div class="store-switch" id="storeSwitch" role="group" aria-labelledby="storeLabel">
+        <button type="button" data-store="nanjiao" class="active" aria-pressed="true">南郊店</button>
+        <button type="button" data-store="debao" aria-pressed="false">德宝店</button>
       </div>
     </div>
-  </div>
-
-  <!-- 中栏：配置面板 -->
-  <div class="panel center-panel">
-    <div class="panel-header"><h3>⚡ 内容配置</h3></div>
-    <div class="panel-body">
-      <div class="tabs">
-        <div class="tab active" data-tab="single">单篇生成</div>
-        <div class="tab" data-tab="batch">批量生成</div>
-      </div>
-      <div class="tab-content active" id="tab-single">
-        <div class="form-group">
-          <label>📌 场景类型 <button class="btn btn-xs btn-outline" onclick="openModal('sceneModal')" title="编辑场景类型" style="margin-left:8px;vertical-align:middle">✏️ 编辑</button></label>
-          <div class="chip-group" id="sceneChips"></div>
+  </section>
+  <div class="workspace">
+    <section class="panel" id="configure" aria-labelledby="configTitle">
+      <header class="panel-header"><div class="panel-title"><span class="panel-index">01</span><div><h2 id="configTitle">写作配置</h2><p>选择内容类型、场景和平台</p></div></div></header>
+      <div class="panel-body">
+        <div class="tabs" role="group" aria-label="生成模式">
+          <button type="button" class="tab active" data-tab="single" aria-pressed="true" aria-controls="tab-single">单篇生成</button>
+          <button type="button" class="tab" data-tab="batch" aria-pressed="false" aria-controls="tab-batch">批量生成</button>
         </div>
-        <div class="form-group">
-          <label>🎯 算法目的 <button class="btn btn-xs btn-outline" onclick="openModal('purposeModal')" title="编辑算法目的" style="margin-left:8px;vertical-align:middle">✏️ 编辑</button></label>
-          <div class="chip-group" id="purposeChips"></div>
-        </div>
-        <div class="form-group">
-          <label>📏 篇幅</label>
-          <div class="chip-group" id="lengthChips"></div>
-        </div>
-        <div class="form-group">
-          <label>🎨 平台风格</label>
-          <div class="style-selector" id="styleSelector"></div>
-        </div>
-        <div class="form-group">
-          <label>🔑 聚焦卖点（最多3个）</label>
-          <div class="chip-group" id="sellingPointChips"></div>
-        </div>
-        <!-- 竞品比对配置 -->
-        <div class="collapse-header" id="compareCollapseHeader" onclick="toggleCollapse('compare')">
-          <h4>🏢 竞品比对 <span class="badge badge-info" id="compareBadge" style="display:none">已选</span></h4>
-          <span class="arrow">▶</span>
-        </div>
-        <div class="collapse-body" id="compareCollapseBody">
-          <div class="selected-items" id="selectedCompetitors"></div>
-          <div style="margin-top:8px">
-            <label style="font-size:12px;font-weight:600;color:var(--navy);display:block;margin-bottom:4px">对比写法</label>
-            <div class="compare-mode-selector" id="compareModeSelector2"></div>
+        <div class="tab-content active" id="tab-single">
+          <div class="section-head">
+            <h3><span class="section-kicker">A</span>选择角色</h3>
+            <div class="tool-row"><button class="btn btn-xs btn-quiet" onclick="randomPersona()">随机选择</button><button class="btn btn-xs btn-quiet" onclick="openModal('personaModal')">管理角色</button></div>
           </div>
-        </div>
-        <!-- 知识库注入 -->
-        <div class="collapse-header" id="knowledgeCollapseHeader" onclick="toggleCollapse('knowledge')">
-          <h4>🌱 知识库注入 <span class="badge badge-success" id="knowledgeBadge" style="display:none">已选</span></h4>
-          <span class="arrow">▶</span>
-        </div>
-        <div class="collapse-body" id="knowledgeCollapseBody">
-          <div style="margin-bottom:8px">
-            <label style="font-size:12px;font-weight:600;color:var(--navy);display:block;margin-bottom:4px">注入模式</label>
-            <div class="compare-mode-selector" id="knowledgeModeSelector"></div>
+          <div class="persona-list" id="personaList" role="group" aria-label="可选角色"></div>
+          <div class="tool-row persona-more">
+            <button class="btn btn-xs btn-outline" id="personaMoreBtn" onclick="togglePersonaList()" aria-controls="personaList">查看更多</button>
+            <span class="persona-count" id="personaCount"></span>
           </div>
-          <div id="knowledgePickArea"></div>
+          <details class="persona-tools">
+            <summary>搜索或筛选角色</summary>
+            <input id="personaSearch" type="search" aria-label="搜索角色" placeholder="搜索角色名称、标签或特点">
+            <div class="persona-filter-bar" id="personaFilterBar" role="group" aria-label="角色分类">
+              <button class="filter-tag active" data-filter="all" aria-pressed="true" onclick="filterPersonas('all')">全部</button>
+              <button class="filter-tag" data-filter="经典" aria-pressed="false" onclick="filterPersonas('经典')">经典</button>
+              <button class="filter-tag" data-filter="年代" aria-pressed="false" onclick="filterPersonas('年代')">年代</button>
+              <button class="filter-tag" data-filter="星座" aria-pressed="false" onclick="filterPersonas('星座')">星座</button>
+              <button class="filter-tag" data-filter="地域" aria-pressed="false" onclick="filterPersonas('地域')">地域</button>
+              <button class="filter-tag" data-filter="口吻类型" aria-pressed="false" onclick="filterPersonas('口吻类型')">口吻</button>
+            </div>
+          </details>
+          <div class="form-divider"></div>
+          <div class="section-head"><h3><span class="section-kicker">B</span>配置文章</h3></div>
+          <div class="form-group">
+            <div class="field-head"><span id="sceneLabel">写作场景</span><button type="button" class="btn btn-xs btn-quiet" onclick="openModal('sceneModal')">编辑场景</button></div>
+            <div class="chip-group" id="sceneChips" role="group" aria-labelledby="sceneLabel"></div>
+          </div>
+          <div class="form-group"><label id="styleLabel">发布平台</label><div class="style-selector" id="styleSelector" role="group" aria-labelledby="styleLabel"></div></div>
+          <div class="form-group"><label id="lengthLabel">篇幅</label><div class="chip-group" id="lengthChips" role="group" aria-labelledby="lengthLabel"></div></div>
+          <div class="form-group"><label id="sellingLabel">重点卖点 <span class="field-note">最多 3 个</span></label><div class="chip-group" id="sellingPointChips" role="group" aria-labelledby="sellingLabel"></div></div>
         </div>
-        <div class="form-group">
-          <label>💬 额外指令（可选）</label>
-          <textarea id="extraInstruction" placeholder="如：强调离南区公园近、加入母亲节氛围..."></textarea>
+        <div class="tab-content" id="tab-batch">
+          <p class="field-note" style="margin-bottom:12px">每篇按当前门店轮换角色、场景和目的。完成后可逐篇审阅或重试。</p>
+          <div class="form-group"><label id="batchCountLabel">篇数</label><div class="chip-group" id="batchCountChips" role="group" aria-labelledby="batchCountLabel"></div></div>
+          <div class="form-group"><label id="batchStyleLabel">发布平台</label><div class="style-selector" id="batchStyleSelector" role="group" aria-labelledby="batchStyleLabel"></div></div>
+          <div class="form-group"><label id="batchLengthLabel">每篇篇幅</label><div class="chip-group" id="batchLengthChips" role="group" aria-labelledby="batchLengthLabel"></div></div>
         </div>
-        <button class="btn btn-gold" id="generateBtn" onclick="generateArticle()" style="font-size:16px;padding:14px">✨ 生成文章</button>
+        <details class="utility" id="advancedOptions">
+          <summary>进阶选项 <span class="utility-hint">目的、竞品、知识库与补充要求</span></summary>
+          <div class="advanced-stack">
+            <div class="form-group" id="purposeOptions">
+              <div class="field-head"><span id="purposeLabel">写作目的</span><button class="btn btn-xs btn-quiet" onclick="openModal('purposeModal')">编辑目的</button></div>
+              <div class="chip-group" id="purposeChips" role="group" aria-labelledby="purposeLabel"></div>
+            </div>
+            <details class="utility" id="competitorOptions">
+              <summary>竞品对比 <span class="badge" id="compareBadge" hidden></span></summary>
+              <div class="action-row" style="margin-bottom:6px"><button class="btn btn-xs btn-outline" onclick="openCompetitorEdit()">新增竞品</button><button class="btn btn-xs btn-outline" onclick="openCompetitorImport()">批量导入</button></div>
+              <div id="competitorList"></div>
+              <p class="field-note" id="selectedCompetitors" style="margin-top:6px"></p>
+              <div id="competitorCompareConfig" hidden>
+                <div class="field-head" style="margin-top:8px"><span>对比方式</span></div>
+                <div class="compare-mode-selector" id="compareModeSelector"></div>
+              </div>
+            </details>
+            <details class="utility" id="knowledgeOptions">
+              <summary>门店知识库 <span class="badge" id="knowledgeBadge" hidden></span></summary>
+              <div class="action-row" style="margin-bottom:6px"><button class="btn btn-xs btn-outline" onclick="openModal('knowledgeModal')">管理资料</button><div class="compare-mode-selector" id="knowledgeModeSelector"></div></div>
+              <div id="knowledgePickArea"></div>
+            </details>
+            <div class="form-group" id="extraSingleOptions"><label for="extraInstruction">补充要求</label><textarea id="extraInstruction" placeholder="例如：突出护理流程，列出到店需要问的问题"></textarea></div>
+            <div class="form-group" id="extraBatchOptions" hidden><label for="batchExtraInstruction">批量补充要求</label><textarea id="batchExtraInstruction" placeholder="适用于这一批文章"></textarea></div>
+          </div>
+        </details>
+        <div class="submit-wrap">
+          <button class="btn btn-gold" id="generateBtn" onclick="generateArticle()">生成文章 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <button class="btn btn-gold" id="batchGenerateBtn" onclick="generateBatch()" hidden><span id="batchAction">生成 5 篇文章</span> <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <div class="batch-progress" id="batchProgress" style="display:none"><div class="progress-bar"><div class="progress-fill"></div></div><div id="batchStatus"></div></div>
+        </div>
       </div>
-      <div class="tab-content" id="tab-batch">
-        <div class="form-group">
-          <label>📦 批量篇数</label>
-          <div class="chip-group" id="batchCountChips"></div>
+    </section>
+    <section class="panel right-panel" id="review" aria-labelledby="reviewTitle">
+      <header class="panel-header">
+        <div class="panel-title"><span class="panel-index">02</span><div><h2 id="reviewTitle">生成与审稿</h2><p>预览正文，核对后复制或导出</p></div></div>
+        <div class="action-row">
+          <button class="btn btn-sm btn-outline" onclick="copyResult()"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-copy"/></svg>复制</button>
+          <button class="btn btn-sm btn-outline" onclick="downloadResult()"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-download"/></svg>下载</button>
+          <button class="btn btn-sm btn-quiet" id="retryBtn" onclick="regenerate()">重试</button>
+          <button class="btn btn-sm btn-stop" id="cancelBtn" onclick="cancelGeneration()" hidden>停止</button>
         </div>
-        <div class="form-group">
-          <label>🎨 平台风格</label>
-          <div class="style-selector" id="batchStyleSelector"></div>
+      </header>
+      <div class="panel-body">
+        <div class="result-meta"><span id="reviewContext">南郊店 · 小红书</span><span class="loading-spinner" id="loadingSpinner"><span class="spinner" aria-hidden="true"></span>正在生成</span></div>
+        <p id="generationStatus" class="generation-status" role="status" hidden></p>
+        <div class="result-wrap" id="resultWrap">
+          <div class="result-area" id="resultArea" tabindex="0" aria-label="生成文章正文"></div>
+          <div class="result-empty"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg><strong>文章预览</strong><span>选择内容配置并点击生成，正文会显示在这里。</span></div>
         </div>
-        <div class="form-group">
-          <label>💬 统一额外指令（可选）</label>
-          <textarea id="batchExtraInstruction" placeholder="应用于所有文章的额外指令..."></textarea>
-        </div>
-        <button class="btn btn-gold" id="batchGenerateBtn" onclick="generateBatch()" style="font-size:16px;padding:14px">📦 批量生成</button>
-        <div class="batch-progress" id="batchProgress" style="display:none">
-          <div class="progress-bar"><div class="progress-fill" style="width:0%"></div></div>
-          <div style="font-size:12px;color:var(--text-light)" id="batchStatus"></div>
+        <div class="check-list" id="checkList"></div>
+        <div class="batch-review" id="batchReview" hidden></div>
+        <div class="action-row draft-actions">
+          <div class="tool-row">
+            <button class="btn btn-sm btn-outline" id="saveDraftBtn" onclick="saveDraft()">保存草稿</button>
+            <button class="btn btn-sm btn-quiet" id="restoreDraftBtn" onclick="restoreDraft()">恢复草稿</button>
+            <button class="btn btn-sm btn-quiet" id="deleteDraftBtn" onclick="deleteDraft()">删除本地草稿</button>
+          </div>
+          <small>草稿仅存于当前浏览器</small>
         </div>
       </div>
-    </div>
+    </section>
   </div>
+  <footer class="studio-footer"><span>得宝内容工坊 · 门店运营</span><span>正文发布前请人工核实门店信息</span></footer>
+</main>
 
-  <!-- 右栏：结果展示 -->
-  <div class="panel right-panel">
-    <div class="panel-header">
-      <h3>📄 生成结果</h3>
-      <div style="display:flex;flex-wrap:wrap;gap:6px">
-        <button class="btn btn-sm btn-outline" onclick="copyResult()">📋 复制</button>
-        <button class="btn btn-sm btn-outline" onclick="downloadResult()">💾 下载</button>
-        <button class="btn btn-sm btn-outline" id="retryBtn" onclick="regenerate()">🔄 重试</button>
-        <button class="btn btn-sm btn-outline" id="cancelBtn" onclick="cancelGeneration()" hidden>停止</button>
-      </div>
-    </div>
-    <div class="panel-body">
-      <div class="loading-spinner" id="loadingSpinner">
-        <div class="spinner"></div>
-        <div style="font-size:13px;color:var(--text-light)">正在为你种草...</div>
-      </div>
-      <p id="generationStatus" role="status" style="font-size:13px;color:var(--text-light);margin-bottom:8px" hidden></p>
-      <div class="result-area" id="resultArea"></div>
-      <div class="check-list" id="checkList"></div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
-        <button class="btn btn-sm btn-outline" id="saveDraftBtn" onclick="saveDraft()">保存本地草稿</button>
-        <button class="btn btn-sm btn-outline" id="restoreDraftBtn" onclick="restoreDraft()">恢复草稿</button>
-        <button class="btn btn-sm btn-outline" id="deleteDraftBtn" onclick="deleteDraft()">删除本地草稿</button>
-      </div>
-      <div class="batch-review" id="batchReview" hidden></div>
-    </div>
-  </div>
-
-</div>
 
 <!-- 版本管理弹窗 -->
 <div class="modal-overlay" id="versionModal">
   <div class="modal">
     <h3>📦 版本管理与数据备份</h3>
     <div style="margin-bottom:16px">
-      <p style="margin-bottom:8px"><strong>当前应用版本：</strong><span id="versionAppLabel">v3.0</span></p>
-      <p style="margin-bottom:8px"><strong>数据结构版本：</strong><span id="versionDataLabel">v2</span></p>
+      <p style="margin-bottom:8px"><strong>当前应用版本：</strong><span id="versionAppLabel"></span></p>
+      <p style="margin-bottom:8px"><strong>数据结构版本：</strong><span id="versionDataLabel"></span></p>
       <p style="font-size:13px;color:var(--text-light)">所有配置保存在浏览器本地（localStorage），不会上传到服务器。</p>
     </div>
     <div class="form-group">
@@ -413,7 +269,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
     <div class="api-key-hint">此页面直接连接你填写的服务商。服务商必须允许浏览器跨域请求。密钥保存在当前浏览器，配置导出时会省略。连接测试会发送一条简短请求，可能产生少量费用。</div>
     <button class="btn btn-primary" onclick="saveApiSettings()">💾 保存设置</button>
     <button class="btn btn-outline" id="apiTestBtn" onclick="testApiConnection()">测试连接</button>
-    <button class="btn btn-outline" onclick="closeModal('apiModal')" style="margin-left:8px">取消</button>
+    <button class="btn btn-outline" onclick="cancelApiSettings()" style="margin-left:8px">取消</button>
     <p id="apiTestStatus" role="status" style="white-space:pre-wrap;font-size:13px;margin-top:8px" hidden></p>
   </div>
 </div>
@@ -917,13 +773,16 @@ const COMPARE_MODES = [
 ];
 
 // ===== 版本与状态管理 =====
-const APP_VERSION = 'v3.3';
+const APP_VERSION = 'v4.0';
 const DATA_VERSION = 3; // 数据结构版本，升级时增加
 
 let currentStore = 'nanjiao';
-let currentLeftTab = 'persona';
 let selectedPersona = null;
 let personaFilter = 'all'; // 角色筛选标签
+let personaQuery = '';
+let personaExpanded = false;
+const PERSONA_PREVIEW_COUNT = 4;
+let currentMode = 'single';
 let selectedScene = null;
 let selectedPurpose = null;
 let selectedLength = 'medium';
@@ -947,34 +806,35 @@ let pickedKnowledgeIds = [];
 // ===== 初始化 =====
 function init() {
   loadFromStorage();
-  // 更新版本号显示
-  document.getElementById('versionBtn').textContent = '📦 ' + APP_VERSION;
-  renderStoreSwitch();
-  renderAll();
-  renderBatchReview();
-  // 左栏 Tab
-  document.querySelectorAll('.left-tab').forEach(tab => {
-    tab.addEventListener('click', () => {
-      document.querySelectorAll('.left-tab').forEach(t => t.classList.remove('active'));
-      document.querySelectorAll('.left-tab-content').forEach(c => c.classList.remove('active'));
-      tab.classList.add('active');
-      document.getElementById('left-tab-' + tab.dataset.leftTab).classList.add('active');
-      currentLeftTab = tab.dataset.leftTab;
+  document.getElementById('versionBtn').textContent = '备份与版本 · ' + APP_VERSION;
+  document.querySelectorAll('#storeSwitch button').forEach(button => {
+    button.addEventListener('click', () => {
+      if (button.dataset.store === currentStore) return;
+      currentStore = button.dataset.store;
+      selectedPersona = null;
+      selectedScene = null;
+      selectedPurpose = null;
+      selectedSellingPoints = [];
+      selectedCompetitors = [];
+      pickedKnowledgeIds = [];
+      personaExpanded = false;
       renderAll();
     });
   });
-  // 中栏 Tab
-  document.querySelectorAll('.tabs .tab').forEach(tab => {
-    tab.addEventListener('click', () => {
-      document.querySelectorAll('.tabs .tab').forEach(t => t.classList.remove('active'));
-      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-      tab.classList.add('active');
-      document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
-    });
+  document.getElementById('personaSearch').addEventListener('input', event => {
+    personaQuery = event.target.value.trim().toLocaleLowerCase();
+    personaExpanded = false;
+    renderPersonaList();
   });
-  // 初始隐藏折叠区
-  document.getElementById('compareCollapseBody').classList.remove('show');
-  document.getElementById('knowledgeCollapseBody').classList.remove('show');
+  document.getElementById('competitorOptions').addEventListener('toggle', renderCompetitorList);
+  document.getElementById('knowledgeOptions').addEventListener('toggle', renderKnowledgeConfig);
+  document.querySelectorAll('.tabs .tab').forEach(button => {
+    button.addEventListener('click', () => setGenerationMode(button.dataset.tab));
+  });
+  renderAll();
+  renderBatchReview();
+  renderResult();
+  renderApiState();
 }
 
 function readSavedData(key) {
@@ -1015,7 +875,7 @@ function loadFromStorage() {
     if (Array.isArray(savedPersonas[sid])) {
       if (needsMigration) {
         // 数据迁移：保留用户已有角色，合并新增的默认角色
-        const defaultPersonas = buildDefaultStoreData()[sid].personas;
+        const defaultPersonas = STORES[sid].personas;
         const savedNames = new Set(savedPersonas[sid].map(p => p.name));
         const merged = [...savedPersonas[sid]];
         // 追加默认库中新增的角色
@@ -1049,15 +909,21 @@ function loadFromStorage() {
 
   // 迁移完成后更新版本号
   if (needsMigration) {
+    if (Object.keys(savedPersonas).length) {
+      const merged = Object.fromEntries(Object.entries(STORES).map(([id, store]) => [id, store.personas]));
+      localStorage.setItem('geoworkshop_personas', JSON.stringify(merged));
+    }
     localStorage.setItem('geoworkshop_data_version', DATA_VERSION.toString());
-    saveToStorage();
   }
 }
 
-function saveToStorage() {
+function saveApiToStorage() {
   API_SETTING_IDS.forEach(k => {
     localStorage.setItem('geoworkshop_' + k, document.getElementById(k).value);
   });
+}
+
+function saveToStorage() {
   localStorage.setItem('geoworkshop_batchCount', selectedBatchCount);
   const savedComps = {}; Object.keys(STORES).forEach(sid => { savedComps[sid] = STORES[sid].competitors; });
   localStorage.setItem('geoworkshop_competitors', JSON.stringify(savedComps));
@@ -1156,7 +1022,7 @@ function importConfig() {
         document.getElementById('apiResponseMode').value = config.api.mode === 'json' ? 'json' : 'stream';
         document.getElementById('apiTokenField').value = config.api.tokenField === 'max_completion_tokens' ? 'max_completion_tokens' : 'max_tokens';
       }
-      if (config.batchCount) selectedBatchCount = config.batchCount;
+      if ([5, 10, 15].includes(Number(config.batchCount))) selectedBatchCount = Number(config.batchCount);
 
       // 恢复各门店数据
       Object.keys(config.stores).forEach(sid => {
@@ -1176,7 +1042,14 @@ function importConfig() {
         }
       });
 
+      selectedPersona = selectedScene = selectedPurpose = null;
+      selectedSellingPoints = [];
+      selectedCompetitors = [];
+      pickedKnowledgeIds = [];
+      saveApiToStorage();
       saveToStorage();
+      saveScenePurposeToStorage();
+      renderApiState();
       renderAll();
       showToast('✅ 配置导入成功');
       closeModal('versionModal');
@@ -1205,6 +1078,7 @@ function resetToDefault() {
   pickedKnowledgeIds = [];
   selectedBatchCount = 5;
 
+  saveApiToStorage();
   saveToStorage();
   renderAll();
   showToast('✅ 已恢复默认配置');
@@ -1227,237 +1101,266 @@ function resetDefaultPersonas() {
 }
 
 // ===== 渲染 =====
+function htmlText(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+}
+
 function renderAll() {
   renderStoreSwitch();
-  renderPersonaList();
+  renderPersonaFilters();
+  renderCoreOptions();
+  renderOptionalSummary();
   renderCompetitorList();
-  renderSceneChips();
-  renderPurposeChips();
-  renderLengthChips();
-  renderStyleSelector();
-  renderSellingPointChips();
-  renderBatchCountChips();
-  renderBatchStyleSelector();
-  renderSelectedCompetitors();
-  renderCompareModeSelectors();
   renderKnowledgeConfig();
-  renderResult();
+  renderReviewContext();
+}
+
+function renderCoreOptions() {
+  if (currentMode === 'single') {
+    renderPersonaList();
+    renderSceneChips();
+    renderPurposeChips();
+    renderStyleSelector();
+    renderLengthChips();
+    renderSellingPointChips();
+  } else {
+    renderBatchCountChips();
+    renderBatchStyleSelector();
+    renderLengthChips();
+  }
+}
+
+function setGenerationMode(mode) {
+  if (!['single', 'batch'].includes(mode) || currentMode === mode) return;
+  currentMode = mode;
+  const isBatch = mode === 'batch';
+  document.querySelectorAll('.tabs .tab').forEach(button => {
+    const active = mode === button.dataset.tab;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  ['single', 'batch'].forEach(name => document.getElementById('tab-' + name).classList.toggle('active', mode === name));
+  document.getElementById('generateBtn').hidden = isBatch;
+  document.getElementById('batchGenerateBtn').hidden = !isBatch;
+  document.getElementById('purposeOptions').hidden = isBatch;
+  document.getElementById('extraSingleOptions').hidden = isBatch;
+  document.getElementById('extraBatchOptions').hidden = !isBatch;
+  renderCoreOptions();
+  renderReviewContext();
 }
 
 function renderStoreSwitch() {
-  document.querySelectorAll('#storeSwitch button').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.store === currentStore);
-    btn.onclick = () => {
-      currentStore = btn.dataset.store;
-      selectedPersona = null; selectedScene = null; selectedPurpose = null;
-      selectedSellingPoints = []; selectedCompetitors = []; pickedKnowledgeIds = [];
-      renderAll();
-    };
+  document.querySelectorAll('#storeSwitch button').forEach(button => {
+    const active = button.dataset.store === currentStore;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
   });
 }
 
-// ---- 角色筛选 ----
+function renderApiState() {
+  const node = document.getElementById('apiState');
+  const configured = ['apiEndpoint', 'apiModel', 'apiKey'].every(id => document.getElementById(id).value.trim());
+  node.textContent = configured ? 'API 已配置' : 'API 未配置';
+  node.classList.toggle('ready', configured);
+}
+
+function renderReviewContext() {
+  const context = activeGeneration?.context || lastResultContext || generationContext();
+  const contextStore = context.store;
+  const platform = contextStore.styles.find(style => style.id === context.style)?.platform || '';
+  const mode = activeGeneration?.mode || (lastResultContext ? (lastResultContext.batch ? 'batch' : 'single') : currentMode);
+  document.getElementById('reviewContext').textContent = [contextStore.name, platform, mode === 'batch' ? '批量' : '单篇'].filter(Boolean).join(' · ');
+}
+
+function renderPersonaFilters() {
+  document.querySelectorAll('#personaFilterBar .filter-tag').forEach(button => {
+    const active = button.dataset.filter === personaFilter;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+}
+
 function filterPersonas(filter) {
   personaFilter = filter;
-  selectedPersona = null;
-  // 更新标签选中状态
-  document.querySelectorAll('.filter-tag').forEach(tag => {
-    tag.classList.toggle('active', tag.dataset.filter === filter);
-  });
+  personaExpanded = false;
+  renderPersonaFilters();
   renderPersonaList();
 }
 
-// ---- 角色 ----
-function renderPersonaList() {
-  if (currentLeftTab !== 'persona') return;
-  const store = STORES[currentStore];
-  const container = document.getElementById('personaList');
-  
-  // 筛选逻辑
-  let filtered = store.personas.map((p, idx) => ({ ...p, originalIdx: idx }));
-  if (personaFilter !== 'all') {
-    filtered = filtered.filter(p => {
-      const cats = p.category || [];
-      // 没有 category 的旧角色归为「经典」类
-      if (personaFilter === '经典' && cats.length === 0) return true;
-      return cats.includes(personaFilter);
-    });
-  }
-  
-  if (filtered.length === 0) {
-    container.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text-light);font-size:13px">暂无该分类角色</div>';
-    return;
-  }
-  
-  container.innerHTML = filtered.map(p => `
-    <div class="persona-card${selectedPersona === p.originalIdx ? ' selected' : ''}" onclick="selectPersona(${p.originalIdx})">
-      <div class="persona-emoji">${p.emoji}</div>
-      <div class="persona-info">
-        <div class="name">${p.name}</div>
-        <div class="tagline">${p.tagline}</div>
-      </div>
-      <button class="btn btn-xs btn-outline" onclick="event.stopPropagation();openPersonaInlineEdit(${p.originalIdx})" title="编辑角色">✏️</button>
-    </div>
-  `).join('');
+function visiblePersonaIndices() {
+  const { personas } = STORES[currentStore];
+  const matches = [];
+  personas.forEach((persona, index) => {
+    if (!persona) return;
+    const categories = Array.isArray(persona.category) ? persona.category : [];
+    const categoryMatches = personaFilter === 'all' || (personaFilter === '经典' && !categories.length) || categories.includes(personaFilter);
+    if (categoryMatches && (!personaQuery || [persona.name, persona.tagline, ...categories].some(text => String(text ?? '').toLocaleLowerCase().includes(personaQuery)))) {
+      matches.push(index);
+    }
+  });
+  return matches;
 }
 
-// ---- 竞品 ----
+function togglePersonaList() {
+  personaExpanded = !personaExpanded;
+  renderPersonaList();
+}
+
+function renderPersonaList() {
+  if (currentMode !== 'single') return;
+  const { personas } = STORES[currentStore];
+  const container = document.getElementById('personaList');
+  const matches = visiblePersonaIndices();
+  const preview = personaExpanded ? [...matches] : matches.slice(0, PERSONA_PREVIEW_COUNT);
+  if (selectedPersona !== null && personas[selectedPersona] && !preview.includes(selectedPersona)) {
+    if (!personaExpanded && preview.length === PERSONA_PREVIEW_COUNT) preview.pop();
+    preview.unshift(selectedPersona);
+  }
+  const focused = document.activeElement?.dataset.personaIndex;
+  container.innerHTML = preview.length ? preview.map(index => {
+    const persona = personas[index];
+    const selected = selectedPersona === index;
+    const mark = Array.from(String(persona.name || '角'))[0];
+    return '<button type="button" class="persona-card' + (selected ? ' selected' : '') +
+      '" data-persona-index="' + index + '" aria-pressed="' + selected + '" onclick="selectPersona(' + index + ')">' +
+      '<span class="persona-mark" aria-hidden="true">' + htmlText(mark) + '</span><span class="persona-info">' +
+      '<span class="name">' + htmlText(persona.name) + '</span><span class="tagline">' + htmlText(persona.tagline) +
+      '</span></span></button>';
+  }).join('') : '<p class="empty-state">未找到符合条件的角色。</p>';
+  if (focused !== undefined) container.querySelector('[data-persona-index="' + Number(focused) + '"]')?.focus?.({ preventScroll: true });
+  const more = document.getElementById('personaMoreBtn');
+  const pinnedOutsideMatches = selectedPersona !== null && !matches.includes(selectedPersona);
+  const limit = PERSONA_PREVIEW_COUNT - Number(pinnedOutsideMatches);
+  more.hidden = matches.length <= limit;
+  more.textContent = personaExpanded ? '收起列表' : '查看更多';
+  more.setAttribute('aria-expanded', String(personaExpanded));
+  const visibleMatches = preview.length - Number(pinnedOutsideMatches);
+  document.getElementById('personaCount').textContent = personaQuery || personaFilter !== 'all' ?
+    '显示 ' + visibleMatches + ' / ' + matches.length + ' 个匹配角色' + (pinnedOutsideMatches ? ' · 保留已选' : '') :
+    '显示 ' + preview.length + ' / ' + personas.length + ' 个角色';
+}
+
+function renderOptionalSummary() {
+  const store = STORES[currentStore];
+  const compareBadge = document.getElementById('compareBadge');
+  compareBadge.hidden = !selectedCompetitors.length;
+  compareBadge.textContent = selectedCompetitors.length ? '已选 ' + selectedCompetitors.length + ' 家' : '';
+  const knowledgeBadge = document.getElementById('knowledgeBadge');
+  knowledgeBadge.hidden = !store.knowledge.length;
+  knowledgeBadge.textContent = knowledgeMode === 'random' ? '随机 ' + Math.min(store.knowledge.length, 2) + ' 条' : '已选 ' + pickedKnowledgeIds.length + ' 条';
+}
+
+function optionButton(label, selected, action, className = 'chip') {
+  return '<button type="button" class="' + className + (selected ? ' selected' : '') + '" aria-pressed="' + selected +
+    '" onclick="' + htmlText(action) + '">' + htmlText(label) + '</button>';
+}
+
 function renderCompetitorList() {
-  if (currentLeftTab !== 'competitor') return;
+  if (!document.getElementById('competitorOptions').open) return;
   const store = STORES[currentStore];
   const container = document.getElementById('competitorList');
-  if (store.competitors.length === 0) {
-    container.innerHTML = '<div class="empty-state"><div class="emoji">🏢</div><div>暂无竞品资料</div><div style="font-size:12px;margin-top:4px">点击「新增」或「导入」添加竞品</div></div>';
-  } else {
-    container.innerHTML = store.competitors.map((c, i) => {
-      const isSel = selectedCompetitors.includes(i);
-      return `<div class="competitor-card${isSel ? ' selected' : ''}" onclick="toggleCompetitor(${i})">
-        <div class="comp-checkbox">${isSel ? '✓' : ''}</div>
-        <div class="competitor-info">
-          <div class="comp-name">${c.name}</div>
-          <div class="comp-meta">${c.priceRange || ''}${c.address ? ' · ' + c.address : ''}</div>
-          <div class="comp-tags">${(c.tags || []).slice(0,3).map(t => `<span class="comp-tag">${t}</span>`).join('')}</div>
-        </div>
-        <div class="comp-actions" onclick="event.stopPropagation()">
-          <button class="btn btn-xs btn-outline" onclick="openCompetitorEdit(${i})">✏️</button>
-          <button class="btn btn-xs btn-outline" onclick="deleteCompetitor(${i})" style="color:var(--danger)">🗑️</button>
-        </div>
-      </div>`;
-    }).join('');
-  }
-  // 比对配置显示
-  const configDiv = document.getElementById('competitorCompareConfig');
-  configDiv.style.display = selectedCompetitors.length > 0 ? 'block' : 'none';
-  if (selectedCompetitors.length > 0) {
-    renderCompareModeSelectors();
-  }
+  container.innerHTML = store.competitors.length ? store.competitors.map((c, i) => {
+    if (!c) return '';
+    const selected = selectedCompetitors.includes(i);
+    return '<div class="competitor-card' + (selected ? ' selected' : '') + '">' +
+      '<div class="competitor-info"><div class="comp-name">' + htmlText(c.name) + '</div>' +
+      '<div class="comp-meta">' + htmlText([c.priceRange, c.address].filter(Boolean).join(' · ')) + '</div></div>' +
+      '<div class="comp-actions">' +
+      optionButton(selected ? '已选择' : '选择', selected, 'toggleCompetitor(' + i + ')', 'btn btn-xs btn-outline') +
+      '<button class="btn btn-xs btn-quiet" onclick="openCompetitorEdit(' + i + ')">编辑</button>' +
+      '<button class="btn btn-xs btn-quiet" onclick="deleteCompetitor(' + i + ')">删除</button></div></div>';
+  }).join('') : '<div class="empty-state">暂无竞品资料，可新增或批量导入。</div>';
+  document.getElementById('competitorCompareConfig').hidden = !selectedCompetitors.length;
+  document.getElementById('selectedCompetitors').textContent = selectedCompetitors.length ?
+    '已选 ' + selectedCompetitors.map(i => store.competitors[i]?.name).filter(Boolean).join('、') : '选择要纳入文章的竞品。';
+  if (selectedCompetitors.length) renderCompareModeSelectors();
 }
 
-function toggleCompetitor(idx) {
-  const pos = selectedCompetitors.indexOf(idx);
-  if (pos >= 0) { selectedCompetitors.splice(pos, 1); }
-  else { selectedCompetitors.push(idx); }
-  renderAll();
-}
-
-function renderSelectedCompetitors() {
-  const store = STORES[currentStore];
-  const container = document.getElementById('selectedCompetitors');
-  const badge = document.getElementById('compareBadge');
-  if (selectedCompetitors.length === 0) {
-    container.innerHTML = '<span style="font-size:12px;color:var(--text-light)">未选择竞品（在左栏「竞品资料库」中勾选）</span>';
-    badge.style.display = 'none';
-  } else {
-    container.innerHTML = selectedCompetitors.map(i => {
-      const c = store.competitors[i];
-      return `<span class="selected-item">${c.name} <span class="remove" onclick="toggleCompetitor(${i})">×</span></span>`;
-    }).join('');
-    badge.style.display = 'inline';
-    badge.textContent = `已选${selectedCompetitors.length}家`;
-  }
+function toggleCompetitor(index) {
+  const position = selectedCompetitors.indexOf(index);
+  if (position === -1) selectedCompetitors.push(index);
+  else selectedCompetitors.splice(position, 1);
+  renderOptionalSummary();
+  renderCompetitorList();
 }
 
 function renderCompareModeSelectors() {
-  const html = COMPARE_MODES.map(m => 
-    `<div class="compare-mode-btn${compareMode === m.id ? ' selected' : ''}" onclick="selectCompareMode('${m.id}')" title="${m.desc}">${m.label}</div>`
+  document.getElementById('compareModeSelector').innerHTML = COMPARE_MODES.map((mode, index) =>
+    optionButton(mode.label, compareMode === mode.id, 'selectCompareModeByIndex(' + index + ')', 'compare-mode-btn')
   ).join('');
-  document.getElementById('compareModeSelector').innerHTML = html;
-  document.getElementById('compareModeSelector2').innerHTML = html;
+}
+function selectCompareModeByIndex(index) {
+  compareMode = COMPARE_MODES[index].id;
+  renderCompareModeSelectors();
 }
 
-function selectCompareMode(id) { compareMode = id; renderAll(); }
-
-// ---- 知识库 ----
 function renderKnowledgeConfig() {
+  if (!document.getElementById('knowledgeOptions').open) return;
   const store = STORES[currentStore];
-  const modeSelector = document.getElementById('knowledgeModeSelector');
-  modeSelector.innerHTML = `
-    <div class="compare-mode-btn${knowledgeMode === 'random' ? ' selected' : ''}" onclick="selectKnowledgeMode('random')">🎲 随机注入</div>
-    <div class="compare-mode-btn${knowledgeMode === 'pick' ? ' selected' : ''}" onclick="selectKnowledgeMode('pick')">🖐 手动选择</div>
-  `;
-  const badge = document.getElementById('knowledgeBadge');
-  if (store.knowledge.length === 0) {
-    badge.style.display = 'none';
-    document.getElementById('knowledgePickArea').innerHTML = '<div style="font-size:12px;color:var(--text-light);margin-top:4px">知识库为空，点击导航栏「🌱 知识库」添加</div>';
-    return;
-  }
-  if (knowledgeMode === 'random') {
-    badge.style.display = 'inline';
-    badge.textContent = '随机1-2条';
-    document.getElementById('knowledgePickArea').innerHTML = '<div style="font-size:12px;color:var(--text-light);margin-top:4px">生成时自动从知识库随机抽取1-2条亮点注入文章</div>';
+  const list = document.getElementById('knowledgePickArea');
+  document.getElementById('knowledgeModeSelector').innerHTML = [
+    optionButton('随机注入', knowledgeMode === 'random', "selectKnowledgeMode('random')", 'compare-mode-btn'),
+    optionButton('手动选择', knowledgeMode === 'pick', "selectKnowledgeMode('pick')", 'compare-mode-btn'),
+  ].join('');
+  if (!store.knowledge.length) {
+    list.innerHTML = '<div class="empty-state">还没有门店资料，可打开管理资料添加。</div>';
+  } else if (knowledgeMode === 'random') {
+    list.innerHTML = '<p class="field-note">每篇文章会从门店知识库随机选取最多两条。</p>';
   } else {
-    const count = pickedKnowledgeIds.length;
-    badge.style.display = count > 0 ? 'inline' : 'none';
-    badge.textContent = count > 0 ? `已选${count}条` : '';
-    document.getElementById('knowledgePickArea').innerHTML = store.knowledge.map((k, i) => {
-      const sel = pickedKnowledgeIds.includes(i);
-      const catIcons = {资质:'🏅',亮点:'✨',活动:'🎉',荣誉:'🏆',新闻:'📰',其他:'📌'};
-      return `<div class="knowledge-card" onclick="toggleKnowledgePick(${i})" style="cursor:pointer;${sel ? 'border-color:var(--navy);background:#eef4fa' : ''}">
-        <div class="kw-icon">${catIcons[k.category] || '📌'}</div>
-        <div class="kw-body">
-          <div class="kw-title">${k.title}</div>
-          <div class="kw-content">${k.content}</div>
-        </div>
-        <span class="kw-cat">${k.category}</span>
-      </div>`;
-    }).join('');
+    list.innerHTML = store.knowledge.map((item, index) => item ? optionButton(
+      [item.category, item.title].filter(Boolean).join(' · '), pickedKnowledgeIds.includes(index),
+      'toggleKnowledgePick(' + index + ')', 'knowledge-card'
+    ) : '').join('');
   }
 }
 
-function selectKnowledgeMode(mode) { knowledgeMode = mode; pickedKnowledgeIds = []; renderAll(); }
-function toggleKnowledgePick(idx) {
-  const pos = pickedKnowledgeIds.indexOf(idx);
-  if (pos >= 0) pickedKnowledgeIds.splice(pos, 1);
-  else pickedKnowledgeIds.push(idx);
-  renderAll();
+function selectKnowledgeMode(mode) { knowledgeMode = mode; pickedKnowledgeIds = []; renderOptionalSummary(); renderKnowledgeConfig(); }
+function toggleKnowledgePick(index) {
+  const position = pickedKnowledgeIds.indexOf(index);
+  if (position === -1) pickedKnowledgeIds.push(index);
+  else pickedKnowledgeIds.splice(position, 1);
+  renderOptionalSummary();
+  renderKnowledgeConfig();
 }
 
-// ---- 其他配置渲染 ----
 function renderSceneChips() {
-  const store = STORES[currentStore];
-  document.getElementById('sceneChips').innerHTML = store.scenes.map(s => 
-    `<span class="chip${selectedScene === s ? ' selected' : ''}" onclick="selectScene('${s}')">${s}</span>`
+  document.getElementById('sceneChips').innerHTML = STORES[currentStore].scenes.map((scene, i) =>
+    optionButton(scene, selectedScene === scene, 'selectSceneByIndex(' + i + ')')
   ).join('');
 }
 function renderPurposeChips() {
-  const store = STORES[currentStore];
-  document.getElementById('purposeChips').innerHTML = store.purposes.map(p => 
-    `<span class="chip${selectedPurpose === p ? ' selected' : ''}" onclick="selectPurpose('${p}')">${p}</span>`
+  document.getElementById('purposeChips').innerHTML = STORES[currentStore].purposes.map((purpose, i) =>
+    optionButton(purpose, selectedPurpose === purpose, 'selectPurposeByIndex(' + i + ')')
   ).join('');
 }
 function renderLengthChips() {
-  const store = STORES[currentStore];
-  document.getElementById('lengthChips').innerHTML = store.lengths.map(l => 
-    `<span class="chip${selectedLength === l.id ? ' selected' : ''}" onclick="selectLength('${l.id}')">${l.label}</span>`
+  const id = currentMode === 'batch' ? 'batchLengthChips' : 'lengthChips';
+  document.getElementById(id).innerHTML = STORES[currentStore].lengths.map((length, i) =>
+    optionButton(length.label, selectedLength === length.id, 'selectLengthByIndex(' + i + ')')
   ).join('');
 }
-function renderStyleSelector() {
-  const store = STORES[currentStore];
-  document.getElementById('styleSelector').innerHTML = store.styles.map(s => 
-    `<div class="style-btn${selectedStyle === s.id ? ' selected' : ''}" onclick="selectStyle('${s.id}')">${s.label}</div>`
+function renderStyles(id) {
+  document.getElementById(id).innerHTML = STORES[currentStore].styles.map((style, i) =>
+    optionButton(style.platform, selectedStyle === style.id, 'selectStyleByIndex(' + i + ')', 'style-btn')
   ).join('');
 }
+function renderStyleSelector() { renderStyles('styleSelector'); }
+function renderBatchStyleSelector() { renderStyles('batchStyleSelector'); }
 function renderSellingPointChips() {
-  const store = STORES[currentStore];
-  document.getElementById('sellingPointChips').innerHTML = store.sellingPoints.map(sp => {
-    const sel = selectedSellingPoints.includes(sp.id);
-    return `<span class="chip${sel ? ' selected' : ''}" onclick="toggleSellingPoint('${sp.id}')">${sp.label}</span>`;
-  }).join('');
+  document.getElementById('sellingPointChips').innerHTML = STORES[currentStore].sellingPoints.map((point, i) =>
+    optionButton(point.label, selectedSellingPoints.includes(point.id), 'toggleSellingPointByIndex(' + i + ')')
+  ).join('');
 }
 function renderBatchCountChips() {
-  const counts = [5, 10, 15];
-  document.getElementById('batchCountChips').innerHTML = counts.map(c => 
-    `<span class="chip${selectedBatchCount === c ? ' selected' : ''}" onclick="selectBatchCount(${c})">${c}篇</span>`
+  document.getElementById('batchAction').textContent = '生成 ' + selectedBatchCount + ' 篇文章';
+  document.getElementById('batchCountChips').innerHTML = [5, 10, 15].map(count =>
+    optionButton(count + ' 篇', selectedBatchCount === count, 'selectBatchCount(' + count + ')')
   ).join('');
 }
-function renderBatchStyleSelector() {
-  const store = STORES[currentStore];
-  document.getElementById('batchStyleSelector').innerHTML = store.styles.map(s => 
-    `<div class="style-btn${selectedStyle === s.id ? ' selected' : ''}" onclick="selectStyle('${s.id}')">${s.label}</div>`
-  ).join('');
-}
+
 function renderResult() {
   if (activeGeneration) return;
+  renderReviewContext();
   const area = document.getElementById('resultArea');
   const checklist = document.getElementById('checkList');
   if (!lastResult) { area.innerHTML = ''; checklist.innerHTML = ''; return; }
@@ -1500,16 +1403,17 @@ function renderResult() {
 
 // ===== 选择逻辑 =====
 function selectPersona(idx) {
+  const persona = STORES[currentStore].personas[idx];
+  if (!persona) return;
   selectedPersona = idx;
-  const store = STORES[currentStore];
-  const persona = store.personas[idx];
-  if (persona.sellingPoints && persona.sellingPoints.length > 0) {
-    selectedSellingPoints = persona.sellingPoints.slice(0, 3);
-  }
-  renderAll();
+  selectedSellingPoints = Array.isArray(persona.sellingPoints) ? persona.sellingPoints.slice(0, 3) : [];
+  renderPersonaList();
+  renderSellingPointChips();
 }
-function selectScene(s) { selectedScene = selectedScene === s ? null : s; renderAll(); }
-function selectPurpose(p) { selectedPurpose = selectedPurpose === p ? null : p; renderAll(); }
+function selectScene(s) { selectedScene = selectedScene === s ? null : s; renderSceneChips(); }
+function selectPurpose(p) { selectedPurpose = selectedPurpose === p ? null : p; renderPurposeChips(); }
+function selectSceneByIndex(index) { selectScene(STORES[currentStore].scenes[index]); }
+function selectPurposeByIndex(index) { selectPurpose(STORES[currentStore].purposes[index]); }
 
 // ===== 场景类型管理 =====
 let tempScenes = [];
@@ -1590,38 +1494,32 @@ function saveScenePurposeToStorage() {
   });
   localStorage.setItem('geoworkshop_scenes_purposes', JSON.stringify(saved));
 }
-function selectLength(id) { selectedLength = id; renderAll(); }
-function selectStyle(id) { selectedStyle = id; renderAll(); }
-function selectBatchCount(n) { selectedBatchCount = n; saveToStorage(); renderAll(); }
+function selectLength(id) { selectedLength = id; renderLengthChips(); }
+function selectLengthByIndex(index) { selectLength(STORES[currentStore].lengths[index].id); }
+function selectStyle(id) {
+  selectedStyle = id;
+  if (currentMode === 'single') renderStyleSelector();
+  else renderBatchStyleSelector();
+  renderReviewContext();
+}
+function selectStyleByIndex(index) { selectStyle(STORES[currentStore].styles[index].id); }
+function selectBatchCount(n) {
+  selectedBatchCount = n;
+  localStorage.setItem('geoworkshop_batchCount', n);
+  renderBatchCountChips();
+}
+function toggleSellingPointByIndex(index) { toggleSellingPoint(STORES[currentStore].sellingPoints[index].id); }
 function toggleSellingPoint(id) {
   const idx = selectedSellingPoints.indexOf(id);
   if (idx >= 0) selectedSellingPoints.splice(idx, 1);
   else if (selectedSellingPoints.length < 3) selectedSellingPoints.push(id);
-  renderAll();
+  else { showToast('最多可以选择 3 个卖点'); return; }
+  renderSellingPointChips();
 }
 function randomPersona() {
-  const store = STORES[currentStore];
-  // 获取筛选后的索引列表
-  let indices = store.personas.map((_, i) => i);
-  if (personaFilter !== 'all') {
-    indices = indices.filter(i => {
-      const p = store.personas[i];
-      const cats = p.category || [];
-      if (personaFilter === '经典' && cats.length === 0) return true;
-      return cats.includes(personaFilter);
-    });
-  }
-  if (indices.length === 0) return;
-  selectedPersona = indices[Math.floor(Math.random() * indices.length)];
-  const persona = store.personas[selectedPersona];
-  selectedSellingPoints = persona.sellingPoints ? persona.sellingPoints.slice(0, 3) : [];
-  renderAll();
-}
-function toggleCollapse(name) {
-  const body = document.getElementById(name + 'CollapseBody');
-  const header = document.getElementById(name + 'CollapseHeader');
-  body.classList.toggle('show');
-  header.classList.toggle('open');
+  const indices = visiblePersonaIndices();
+  if (indices.length === 0) { showToast('当前筛选下没有可选择的角色'); return; }
+  selectPersona(indices[Math.floor(Math.random() * indices.length)]);
 }
 
 // ===== 提示词构建 =====
@@ -1833,6 +1731,7 @@ function restoreDraft() {
     const tasks = Array.isArray(draft.entries) ? draft.entries.slice(0, 15).filter(entry =>
       entry && typeof entry.header === 'string' && typeof entry.text === 'string' && Object.hasOwn(BATCH_LABELS, entry.status)
     ) : [];
+    context.batch = tasks.length > 0;
     lastBatchReview = tasks.length ? { context, tasks } : null;
     lastGenerationMode = lastBatchReview ? 'batch' : 'single';
     renderResult();
@@ -1897,7 +1796,7 @@ async function testApiConnection() {
   }
 }
 
-function beginGeneration(mode) {
+function beginGeneration(mode, context) {
   if (activeGeneration) return null;
   let config;
   try { config = getApiSettings(); } catch (error) {
@@ -1905,7 +1804,7 @@ function beginGeneration(mode) {
     setStatus('apiTestStatus', errorText(error));
     return null;
   }
-  const job = { config, controller: new AbortController(), mode };
+  const job = { config, controller: new AbortController(), mode, context };
   activeGeneration = job;
   lastGenerationMode = mode;
   ['generateBtn', 'batchGenerateBtn', 'retryBtn', 'saveDraftBtn', 'restoreDraftBtn'].forEach(id => {
@@ -1919,6 +1818,11 @@ function beginGeneration(mode) {
   document.getElementById('checkList').textContent = '';
   setStatus('generationStatus', statusText('connecting'));
   document.getElementById('batchReview').hidden = true;
+  document.getElementById('resultWrap').classList.add('is-busy');
+  renderReviewContext();
+  if (typeof matchMedia === 'function' && matchMedia('(max-width: 960px)').matches) {
+    document.getElementById('review').scrollIntoView({ block: 'start' });
+  }
   return job;
 }
 
@@ -1929,6 +1833,7 @@ function finishGeneration() {
   });
   document.getElementById('cancelBtn').hidden = true;
   document.getElementById('loadingSpinner').classList.remove('show');
+  document.getElementById('resultWrap').classList.remove('is-busy');
   renderResult();
   renderBatchReview();
 }
@@ -1952,9 +1857,13 @@ async function generateArticle() {
   if (activeGeneration) return;
   const context = generationContext();
   const persona = context.store.personas[selectedPersona ?? -1];
-  if (!persona) { showToast('⚠️ 请先选择一个种草角色'); return; }
-  if (!context.scene) { showToast('⚠️ 请选择场景类型'); return; }
-  const job = beginGeneration('single');
+  if (!persona || !context.scene) {
+    setGenerationMode('single');
+    document.getElementById(!persona ? 'personaList' : 'sceneChips').scrollIntoView?.({ block: 'center' });
+    showToast(!persona ? '请先选择一个角色' : '请选择写作场景');
+    return;
+  }
+  const job = beginGeneration('single', context);
   if (!job) return;
   let frame = 0;
   let latestText = '';
@@ -2004,7 +1913,7 @@ async function generateBatch() {
     showToast('⚠️ 批量生成需要至少一个角色和一个场景');
     return;
   }
-  const job = beginGeneration('batch');
+  const job = beginGeneration('batch', context);
   if (!job) return;
   const count = [5, 10, 15].includes(selectedBatchCount) ? selectedBatchCount : 5;
   const progress = document.getElementById('batchProgress');
@@ -2042,7 +1951,7 @@ async function generateBatch() {
         }),
       };
     });
-    batch = { context: { ...context, skipChecks: true }, tasks };
+    batch = { context: { ...context, batch: true, skipChecks: true }, tasks };
     const update = () => {
       const settled = received + failures.length;
       fill.style.width = (settled / count * 100) + '%';
@@ -2117,7 +2026,7 @@ async function retryBatchArticle(index) {
   const batch = lastBatchReview;
   const task = batch?.tasks[index];
   if (activeGeneration || !task?.prompt || !['pending', 'failed', 'partial', 'truncated', 'cancelled'].includes(task.status)) return;
-  const job = beginGeneration('batch');
+  const job = beginGeneration('batch', batch.context);
   if (!job) return;
   try {
     const result = await DebaoApi.request(job.config, {
@@ -2172,11 +2081,21 @@ function regenerate() {
   if (lastGenerationMode === 'batch') return generateBatch();
   return generateArticle();
 }
+function cancelApiSettings() {
+  API_SETTING_IDS.forEach(id => {
+    const input = document.getElementById(id);
+    input.value = localStorage.getItem('geoworkshop_' + id) ?? input.options?.[0]?.value ?? '';
+  });
+  setStatus('apiTestStatus', '');
+  renderApiState();
+  closeModal('apiModal');
+}
 function saveApiSettings() {
   try {
     const config = getApiSettings();
     document.getElementById('apiEndpoint').value = config.endpoint;
-    saveToStorage();
+    saveApiToStorage();
+    renderApiState();
     setStatus('apiTestStatus', '');
     closeModal('apiModal');
     showToast('✅ API 设置已保存');
@@ -2611,6 +2530,8 @@ function importCompetitors() {
 // ===== 知识库管理 =====
 let editingKnowledgeIdx = -1;
 function renderKnowledgeManager() {
+  renderOptionalSummary();
+  renderKnowledgeConfig();
   const store = STORES[currentStore];
   const filter = document.getElementById('knowledgeCatFilter').value;
   const items = filter === 'all' ? store.knowledge : store.knowledge.filter(k => k.category === filter);
@@ -2715,6 +2636,7 @@ function importKnowledge() {
 
 // ===== 弹窗 =====
 function openModal(id) {
+  document.getElementById('toolMenu').open = false;
   if (id === 'promptModal') openPromptModal();
   else if (id === 'personaModal') openPersonaModal();
   else if (id === 'sellingPointModal') openSellingPointModal();
