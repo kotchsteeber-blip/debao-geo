@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
+const crypto = require('node:crypto');
 const api = require('../api-client.js');
 
 const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
@@ -44,18 +45,22 @@ function loadApp(fetchImpl, initialStorage = {}) {
       getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, String(value)),
       removeItem: key => storage.delete(key),
     },
-    setTimeout: () => 0, AbortController, Blob, confirm: () => true,
+    setTimeout: () => 0, AbortController, Blob, crypto, confirm: () => true,
     URL: { createObjectURL(blob) { download = blob; return 'blob:test'; }, revokeObjectURL() {} },
     requestAnimationFrame(fn) { thunks.set(++frame, fn); return frame; },
     cancelAnimationFrame(id) { thunks.delete(id); },
   });
   const run = script => vm.runInContext(script, context);
-  // Keep the real application initialization and configure a fictitious provider.
   run(app);
-  element('apiEndpoint').value = 'https://example.test/v1';
-  element('apiKey').value = 'fake-only';
-  element('apiModel').value = 'mock-model';
-  return { run, element, thunks, storage, download: () => download };
+  const profile = (name = '测试默认', endpoint = 'https://example.test/v1', key = 'fake-only', model = 'mock-model', mode = 'stream', token = 'max_tokens') => {
+    run('editApiProfile("")');
+    Object.entries({apiProfileName:name, apiEndpoint:endpoint, apiKey:key, apiModel:model, apiResponseMode:mode, apiTokenField:token})
+      .forEach(([id, value]) => { element(id).value = value; });
+    run('saveApiSettings()');
+    return run('activeApiId');
+  };
+  if (fetchImpl && !run('activeApiId')) profile();
+  return { run, element, profile, thunks, storage, download: () => download };
 }
 
 const article = text => Response.json({ choices: [{ message: { content: text }, finish_reason: 'stop' }] });
@@ -135,7 +140,7 @@ test('older custom roles survive migration without duplicating built-in roles', 
 
 test('cancelled API changes are discarded and unrelated edits do not overwrite the saved endpoint', () => {
   const ui = loadApp();
-  ui.run('saveApiSettings()');
+  ui.profile();
   const endpoint = ui.element('apiEndpoint').value;
   ui.element('apiEndpoint').value = 'https://other.test/v1';
   ui.run('saveToStorage(); cancelApiSettings()');
@@ -226,7 +231,7 @@ test('cancelling batch does not schedule new calls and recovers buttons', async 
   assert.equal(ui.element('retryBtn').disabled, false);
 });
 
-test('startup recovers from damaged saved JSON and exports without API key', async () => {
+test('startup recovers from damaged saved JSON and excludes API settings from backups', async () => {
   const ui = loadApp(async () => article('正文'), {
     geoworkshop_competitors: '{bad',
     geoworkshop_knowledge: 'null',
@@ -234,9 +239,93 @@ test('startup recovers from damaged saved JSON and exports without API key', asy
   });
   ui.run('exportConfig()');
   const backup = JSON.parse(await ui.download().text());
-  assert.equal(backup.api.key, undefined);
-  assert.equal(backup.api.model, 'mock-model');
+  assert.equal(backup.api, undefined);
+  assert.doesNotMatch(JSON.stringify(backup), /fake-only|example\.test|mock-model/);
   assert.ok(Array.isArray(backup.stores.nanjiao.competitors));
+});
+
+test('a legacy configuration migrates and edited endpoints cannot reuse the previous key', async () => {
+  let calls = 0;
+  const ui = loadApp(async () => { calls++; return article('已连接'); }, {
+    geoworkshop_apiEndpoint: 'https://legacy.test/v1',
+    geoworkshop_apiKey: 'legacy-test-key',
+    geoworkshop_apiModel: 'legacy-model',
+    geoworkshop_apiResponseMode: 'json',
+  });
+  assert.equal(ui.run('getApiSettings().name'), '原有配置');
+  assert.equal(ui.run('getApiSettings().stream'), false);
+  assert.equal(ui.storage.has('geoworkshop_apiKey'), false);
+  ui.run('openModal("apiModal")');
+  assert.equal(ui.element('apiKey').value, '');
+  ui.element('apiEndpoint').value = 'https://other.test/v1';
+  await ui.run('testApiConnection()');
+  assert.equal(calls, 0);
+  assert.match(ui.element('apiTestStatus').textContent, /连接未通过/);
+  ui.run('saveApiSettings()');
+  assert.match(ui.element('apiTestStatus').textContent, /重新输入/);
+  assert.match(ui.run('getApiSettings().endpoint'), /legacy\.test/);
+});
+
+test('API switches persist and route the correct endpoint, bearer, mode and token parameter', async () => {
+  const routes = [];
+  const fetch = async (url, options) => {
+    routes.push({ url, bearer: options.headers.Authorization, body: JSON.parse(options.body) });
+    return article('正确路由');
+  };
+  const ui = loadApp(fetch);
+  const first = ui.run('activeApiId');
+  const second = ui.profile('备用', 'https://standby.test/v1', 'standby-fake', 'standby-model', 'json', 'max_completion_tokens');
+  const run = script => ui.run(script);
+  await run('selectPersona(0); selectSceneByIndex(0); generateArticle()');
+  await run('activateApiProfile(' + JSON.stringify(first) + '); generateArticle()');
+  assert.deepEqual(routes.map(({url,bearer,body}) => [url,bearer,body.model,body.stream,!!body.max_completion_tokens]), [
+    ['https://standby.test/v1/chat/completions','Bearer standby-fake','standby-model',false,true],
+    ['https://example.test/v1/chat/completions','Bearer fake-only','mock-model',true,false],
+  ]);
+  run('activateApiProfile(' + JSON.stringify(second) + ')');
+  const reopened = loadApp(fetch, Object.fromEntries(ui.storage));
+  assert.equal(reopened.run('getApiSettings().name'), '备用');
+  reopened.run('openModal("apiModal"); deleteApiProfile()');
+  assert.equal(reopened.run('getApiSettings().id'), first);
+});
+
+test('switching profiles mid-batch keeps in-flight and queued requests on the original configuration', async () => {
+  const keys = [];
+  let release;
+  const ui = loadApp(async (_, options) => {
+    keys.push(options.headers.Authorization);
+    if (keys.length === 1) await new Promise(resolve => { release = resolve; });
+    return article('已完成');
+  });
+  const original = ui.run('activeApiId');
+  const other = ui.profile('配置 B', 'https://b.test/v1', 'b-key');
+  ui.run('activateApiProfile(' + JSON.stringify(original) + ')');
+  const pending = ui.run('generateBatch()');
+  ui.run('activateApiProfile(' + JSON.stringify(other) + ')');
+  release();
+  await pending;
+  assert.deepEqual(keys, Array(5).fill('Bearer fake-only'));
+  assert.equal(ui.run('getApiSettings().id'), other);
+});
+
+test('GEO formats ground store facts and keep video requirements distinct from social captions', async () => {
+  const prompts = [];
+  const sample = '夜间照护怎么问\n00:00 镜头 口播 字幕\n00:15 镜头 口播 字幕\n00:35 镜头 口播 字幕\n资料来源 https://www.debaoyuezi.com/';
+  const ui = loadApp(async (_, options) => {
+    prompts.push(JSON.parse(options.body).messages[0].content);
+    return article(sample);
+  });
+  ui.element('geoTopic').value = 'care';
+  await ui.run('selectPersona(0); selectStyle("video"); generateArticle()');
+  assert.match(prompts[0], /宝宝晚上和谁睡/);
+  assert.match(prompts[0], /tid=18/);
+  assert.match(prompts[0], /镜头、口播、字幕/);
+  assert.doesNotMatch(prompts[0], /1V3|25800|文末带标签/);
+  assert.deepEqual(ui.element('checkList').children.map(x => x.className), ['check-item pass', 'check-item pass']);
+  await ui.run('currentStore="debao"; selectStyle("official"); generateArticle()');
+  assert.match(prompts[1], /tid=19/);
+  assert.match(prompts[1], /直接回答、核对清单/);
+  assert.doesNotMatch(prompts[1], /2\.5万|文末带标签/);
 });
 
 test('batch entries retain their status, and retry sends only the chosen original prompt', async () => {
