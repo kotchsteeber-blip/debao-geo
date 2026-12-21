@@ -119,6 +119,11 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
 .btn-gold:hover{background:#d4b87a}
 .result-area{background:#fafbfc;border:1.5px solid var(--border);border-radius:var(--radius);padding:16px;min-height:200px;max-height:500px;overflow-y:auto;font-size:14px;line-height:1.8;white-space:pre-wrap;word-break:break-word}
 .result-area:empty::before{content:'点击「生成文章」后，结果将在这里显示';color:var(--text-light);font-size:13px}
+.batch-review{margin-top:12px;display:grid;gap:8px}
+.batch-review details{border:1px solid var(--border);border-radius:6px;padding:8px;background:#fff;min-width:0}
+.batch-review summary{cursor:pointer;font-size:13px;font-weight:600}
+.batch-review .draft-preview{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;margin:8px 0;max-height:280px;overflow-y:auto}
+.batch-review .review-note{font-size:12px;color:var(--text-light);margin-top:6px}
 .check-list{font-size:12px;margin-top:12px}
 .check-item{display:flex;align-items:center;gap:6px;padding:4px 0}
 .check-item.pass{color:var(--success)}
@@ -330,6 +335,12 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
       <p id="generationStatus" role="status" style="font-size:13px;color:var(--text-light);margin-bottom:8px" hidden></p>
       <div class="result-area" id="resultArea"></div>
       <div class="check-list" id="checkList"></div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
+        <button class="btn btn-sm btn-outline" id="saveDraftBtn" onclick="saveDraft()">保存本地草稿</button>
+        <button class="btn btn-sm btn-outline" id="restoreDraftBtn" onclick="restoreDraft()">恢复草稿</button>
+        <button class="btn btn-sm btn-outline" id="deleteDraftBtn" onclick="deleteDraft()">删除本地草稿</button>
+      </div>
+      <div class="batch-review" id="batchReview" hidden></div>
     </div>
   </div>
 
@@ -906,7 +917,7 @@ const COMPARE_MODES = [
 ];
 
 // ===== 版本与状态管理 =====
-const APP_VERSION = 'v3.2';
+const APP_VERSION = 'v3.3';
 const DATA_VERSION = 3; // 数据结构版本，升级时增加
 
 let currentStore = 'nanjiao';
@@ -921,6 +932,8 @@ let selectedSellingPoints = [];
 let selectedBatchCount = 5;
 let lastResult = '';
 let lastResultContext = null;
+let lastBatchReview = null;
+const DRAFT_KEY = 'geoworkshop_article_draft';
 let activeGeneration = null;
 let lastGenerationMode = 'single';
 const API_SETTING_IDS = ['apiEndpoint', 'apiKey', 'apiModel', 'apiResponseMode', 'apiTokenField'];
@@ -938,6 +951,7 @@ function init() {
   document.getElementById('versionBtn').textContent = '📦 ' + APP_VERSION;
   renderStoreSwitch();
   renderAll();
+  renderBatchReview();
   // 左栏 Tab
   document.querySelectorAll('.left-tab').forEach(tab => {
     tab.addEventListener('click', () => {
@@ -1732,6 +1746,111 @@ function setStatus(id, text) {
   target.textContent = text;
 }
 
+const BATCH_LABELS = {
+  pending: '未发送', active: '正在生成', done: '已完成',
+  failed: '失败', cancelled: '已停止', partial: '有片段', truncated: '已截断',
+};
+
+function batchDocument(batch) {
+  return batch?.tasks.filter(task => task.text).map(task => {
+    const qualifier = task.status === 'done' ? '' : '（' + BATCH_LABELS[task.status] + '）';
+    return task.header + qualifier + '\n\n' + task.text;
+  }).join('\n\n---\n\n') || '';
+}
+
+function renderBatchReview() {
+  const review = document.getElementById('batchReview');
+  review.hidden = !lastBatchReview;
+  if (!lastBatchReview) { review.replaceChildren(); return; }
+  const rows = lastBatchReview.tasks.map((task, index) => {
+    const row = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = task.header.replace(/^## /, '') + ' · ' + BATCH_LABELS[task.status];
+    row.append(summary);
+    if (task.text) {
+      const preview = document.createElement('div');
+      preview.className = 'draft-preview';
+      preview.textContent = task.text;
+      const copy = document.createElement('button');
+      copy.className = 'btn btn-outline btn-xs';
+      copy.textContent = '复制此篇';
+      copy.onclick = () => copyText(task.text);
+      row.append(preview, copy);
+      const note = document.createElement('p');
+      note.className = 'review-note';
+      note.textContent = '发布前请核对价格、资质、护理信息和竞品描述。';
+      row.append(note);
+    }
+    if (task.error) {
+      const note = document.createElement('p');
+      note.className = 'review-note';
+      note.textContent = task.error;
+      row.append(note);
+    }
+    if (task.prompt && ['pending', 'failed', 'partial', 'truncated', 'cancelled'].includes(task.status)) {
+      const retry = document.createElement('button');
+      retry.className = 'btn btn-outline btn-xs';
+      retry.textContent = task.status === 'pending' ? '只生成此篇' : '只重试此篇';
+      retry.disabled = Boolean(activeGeneration);
+      retry.onclick = () => retryBatchArticle(index);
+      row.append(retry);
+    }
+    return row;
+  });
+  review.replaceChildren(...rows);
+}
+
+function saveDraft() {
+  if (activeGeneration || !lastResult) { showToast('当前没有可保存的结果，请等待生成结束'); return; }
+  const context = lastResultContext || generationContext();
+  // Store only the output and display metadata. Settings, credentials and prompts are excluded.
+  const batch = lastBatchReview?.context === context ? lastBatchReview : null;
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({
+      text: lastResult, storeId: context.storeId, style: context.style, length: context.length,
+      skipChecks: Boolean(context.skipChecks), savedAt: new Date().toISOString(),
+      entries: batch?.tasks.map(({ header, status, text, error }) => ({ header, status, text, error })),
+    }));
+    showToast('草稿已保存到此浏览器，下一次保存将覆盖它');
+  } catch { showToast('草稿保存失败，请检查浏览器的本地存储'); }
+}
+
+function restoreDraft() {
+  if (activeGeneration) { showToast('请先停止或等待当前生成'); return; }
+  try {
+    const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+    if (!draft || typeof draft.text !== 'string' || !draft.text.trim()) throw new Error('no draft');
+    const storeId = Object.hasOwn(STORES, draft.storeId) ? draft.storeId : currentStore;
+    const store = STORES[storeId];
+    const context = {
+      storeId, store,
+      style: store.styles.some(item => item.id === draft.style) ? draft.style : selectedStyle,
+      length: store.lengths.some(item => item.id === draft.length) ? draft.length : selectedLength,
+      skipChecks: Boolean(draft.skipChecks),
+    };
+    lastResult = draft.text;
+    lastResultContext = context;
+    const tasks = Array.isArray(draft.entries) ? draft.entries.slice(0, 15).filter(entry =>
+      entry && typeof entry.header === 'string' && typeof entry.text === 'string' && Object.hasOwn(BATCH_LABELS, entry.status)
+    ) : [];
+    lastBatchReview = tasks.length ? { context, tasks } : null;
+    lastGenerationMode = lastBatchReview ? 'batch' : 'single';
+    renderResult();
+    renderBatchReview();
+    setStatus('generationStatus', '已恢复本地草稿。' + (tasks.length ? ' 草稿没有保存提示词，恢复后可查看和复制各篇。' : ''));
+    showToast('已恢复本地草稿');
+  } catch { showToast('没有可恢复的本地草稿'); }
+}
+
+function deleteDraft() {
+  try {
+    if (!localStorage.getItem(DRAFT_KEY)) { showToast('没有已保存的本地草稿'); return; }
+    if (!confirm('确定删除此浏览器里保存的草稿？当前结果区里的内容会保留。')) return;
+    localStorage.removeItem(DRAFT_KEY);
+    showToast('已删除本地草稿');
+  } catch { showToast('草稿删除失败，请检查浏览器的本地存储'); }
+}
+
 function statusText(state) {
   return {
     connecting: '正在连接 API…',
@@ -1789,7 +1908,7 @@ function beginGeneration(mode) {
   const job = { config, controller: new AbortController(), mode };
   activeGeneration = job;
   lastGenerationMode = mode;
-  ['generateBtn', 'batchGenerateBtn', 'retryBtn'].forEach(id => {
+  ['generateBtn', 'batchGenerateBtn', 'retryBtn', 'saveDraftBtn', 'restoreDraftBtn'].forEach(id => {
     document.getElementById(id).disabled = true;
   });
   const button = document.getElementById('cancelBtn');
@@ -1799,17 +1918,19 @@ function beginGeneration(mode) {
   document.getElementById('resultArea').textContent = '';
   document.getElementById('checkList').textContent = '';
   setStatus('generationStatus', statusText('connecting'));
+  document.getElementById('batchReview').hidden = true;
   return job;
 }
 
 function finishGeneration() {
   activeGeneration = null;
-  ['generateBtn', 'batchGenerateBtn', 'retryBtn'].forEach(id => {
+  ['generateBtn', 'batchGenerateBtn', 'retryBtn', 'saveDraftBtn', 'restoreDraftBtn'].forEach(id => {
     document.getElementById(id).disabled = false;
   });
   document.getElementById('cancelBtn').hidden = true;
   document.getElementById('loadingSpinner').classList.remove('show');
   renderResult();
+  renderBatchReview();
 }
 
 function cancelGeneration() {
@@ -1854,6 +1975,7 @@ async function generateArticle() {
     });
     lastResult = result.text;
     lastResultContext = context;
+    lastBatchReview = null;
     const truncated = result.finishReason === 'length';
     setStatus('generationStatus', (truncated ? '已收到正文，但被输出上限截断，请审核或重试。' : '文章生成完成。') + metricsText(result.metrics));
     showToast(truncated ? '⚠️ 正文被截断' : '✅ 文章生成完成');
@@ -1863,6 +1985,7 @@ async function generateArticle() {
     if (partial) {
       lastResult = partial;
       lastResultContext = { ...context, skipChecks: true };
+      lastBatchReview = null;
     }
     setStatus('generationStatus', (stopped ? '' : '生成未完成。') + errorText(error) +
       (partial ? ' 下方保留已收到的片段。' : lastResult ? ' 下方仍为上一次的结果。' : '') + metricsText(error.metrics));
@@ -1889,8 +2012,8 @@ async function generateBatch() {
   const batchStatus = document.getElementById('batchStatus');
   const extra = document.getElementById('batchExtraInstruction').value.trim();
   const resultArea = document.getElementById('resultArea');
-  const results = [];
   const failures = [];
+  let batch = null;
   let truncated = 0;
   let received = 0;
   let lastMetrics;
@@ -1899,7 +2022,7 @@ async function generateBatch() {
   fill.style.width = '0%';
 
   function displayResults() {
-    return results.filter(Boolean).map(item => item.header + '\n\n' + item.text).join('\n\n---\n\n');
+    return batchDocument(batch);
   }
 
   try {
@@ -1913,11 +2036,13 @@ async function generateBatch() {
       const purpose = store.purposes[index % store.purposes.length];
       return {
         header: '## 第 ' + (index + 1) + ' 篇 | ' + persona.name + ' | ' + scene,
+        status: 'pending', text: '',
         prompt: buildPrompt(persona, store, style, extra, {
           ...context, scene, purpose, sellingPoints: persona.sellingPoints?.slice(0, 2) || [],
         }),
       };
     });
+    batch = { context: { ...context, skipChecks: true }, tasks };
     const update = () => {
       const settled = received + failures.length;
       fill.style.width = (settled / count * 100) + '%';
@@ -1932,6 +2057,7 @@ async function generateBatch() {
       while (!stopBatch && !job.controller.signal.aborted && nextIndex < tasks.length) {
         const index = nextIndex++;
         const task = tasks[index];
+        task.status = 'active';
         try {
           const result = await DebaoApi.request(job.config, {
             messages: apiMessages(task.prompt),
@@ -1939,7 +2065,8 @@ async function generateBatch() {
             signal: job.controller.signal,
           });
           if (result.finishReason === 'length') truncated++;
-          results[index] = { header: task.header + (result.finishReason === 'length' ? '（正文被截断）' : ''), text: result.text };
+          task.status = result.finishReason === 'length' ? 'truncated' : 'done';
+          task.text = result.text;
           received++;
           lastMetrics = result.metrics;
         } catch (error) {
@@ -1947,7 +2074,9 @@ async function generateBatch() {
             failures.push({ index, error });
             if (oneOnly || ['authentication', 'route', 'request', 'rate', 'network', 'upstream'].includes(error.code)) stopBatch = true;
           }
-          if (error.partial) results[index] = { header: task.header + '（未完成片段）', text: error.partial };
+          task.status = error.partial ? 'partial' : error.code === 'cancelled' ? 'cancelled' : 'failed';
+          task.text = error.partial || '';
+          task.error = errorText(error);
           lastMetrics = error.metrics;
         }
         update();
@@ -1974,20 +2103,59 @@ async function generateBatch() {
     setStatus('generationStatus', '批量生成未完成。' + errorText(error));
   } finally {
     const batchText = displayResults();
+    if (batch) lastBatchReview = batch;
     if (batchText) {
       lastResult = batchText;
-      lastResultContext = { ...context, skipChecks: true };
+      lastResultContext = batch.context;
     }
     finishGeneration();
   }
 }
 
 
+async function retryBatchArticle(index) {
+  const batch = lastBatchReview;
+  const task = batch?.tasks[index];
+  if (activeGeneration || !task?.prompt || !['pending', 'failed', 'partial', 'truncated', 'cancelled'].includes(task.status)) return;
+  const job = beginGeneration('batch');
+  if (!job) return;
+  try {
+    const result = await DebaoApi.request(job.config, {
+      messages: apiMessages(task.prompt),
+      maxTokens: TOKEN_BUDGET[batch.context.length],
+      signal: job.controller.signal,
+      onStatus: state => setStatus('generationStatus', '第 ' + (index + 1) + ' 篇 · ' + statusText(state)),
+    });
+    const truncated = result.finishReason === 'length';
+    task.status = truncated ? 'truncated' : 'done';
+    task.text = result.text;
+    task.error = '';
+    setStatus('generationStatus', '第 ' + (index + 1) + ' 篇' + (truncated ? '仍被截断。' : '已完成。') + metricsText(result.metrics));
+  } catch (error) {
+    // A failed retry must not replace an existing longer or usable draft.
+    if (!task.text && error.partial) { task.text = error.partial; task.status = 'partial'; }
+    else if (!task.text) task.status = error.code === 'cancelled' ? 'cancelled' : 'failed';
+    task.error = errorText(error);
+    setStatus('generationStatus', '第 ' + (index + 1) + ' 篇未完成。' + task.error + metricsText(error.metrics));
+  } finally {
+    const text = batchDocument(batch);
+    if (text) {
+      lastResult = text;
+      lastResultContext = batch.context;
+    }
+    finishGeneration();
+  }
+}
+
 // ===== 操作按钮 =====
+function copyText(text) {
+  if (!navigator.clipboard?.writeText) { showToast('复制失败，请手动选中文章复制'); return; }
+  navigator.clipboard.writeText(text).then(() => showToast('📋 已复制到剪贴板')).catch(() => showToast('复制失败，请手动选中文章复制'));
+}
 function copyResult() {
   if (activeGeneration) { showToast('请等待任务结束或先停止生成'); return; }
   if (!lastResult) { showToast('⚠️ 还没有生成结果'); return; }
-  navigator.clipboard.writeText(lastResult).then(() => showToast('📋 已复制到剪贴板')).catch(() => showToast('复制失败，请手动选中文章复制'));
+  copyText(lastResult);
 }
 function downloadResult() {
   if (activeGeneration) { showToast('请等待任务结束或先停止生成'); return; }
