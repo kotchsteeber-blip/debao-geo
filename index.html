@@ -72,6 +72,7 @@ body{font-family:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans
 :root{--paper:#faf7f2;--card:#fffdfa;--ink:#2c2416;--muted:#67584a;--pine:#5d3a1a;--pine-strong:#3d2515;--mint:#f2e7d4;--copper:#805522;--sand:#f5ecd9;--line:#e4d7c6;--brand-gold:#c9a96e;--shadow:0 10px 24px #4a2c180a;--font-cn:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",system-ui,sans-serif}
 body{font-family:var(--font-cn)}.intro h1,.modal h3,.panel-header h2,.editor-head h2{font-family:var(--font-cn);font-weight:750;letter-spacing:0}.intro{background:linear-gradient(112deg,#3d2515,#6b4828)}.intro p,.store-control>span{color:#f5ecd9}.store-switch{border-color:#b89461;background:#3d2515}.store-switch button{color:#f5ecd9}.intro-art{opacity:.42}.panel-index,.eyebrow,.editor-label{font-family:var(--font-cn)}.editor-head{background:#fcf8f0}.panel-header{background:#fcf8f0;border-radius:16px 16px 0 0}.btn-primary,.btn-gold{background:var(--pine);border-color:var(--pine);color:#fffdfa}.btn-primary:hover,.btn-gold:hover{background:var(--pine-strong);border-color:var(--pine-strong)}.btn-outline:hover,.btn-quiet:hover{background:var(--sand)}.chip.selected,.style-btn.selected,.filter-tag.active,.compare-mode-btn.selected,.persona-card.selected,.competitor-card.selected,.knowledge-card.selected,.inspect-guide li[aria-current=step]{border-color:#a98150}.topic-table th{background:#efe3d1}.generation-status,.ed-feedback[data-state=success]{background:#f4ead8;border-color:#c9a96e}.require{color:#87442c;background:#f8e6d9}.optional{color:#67584a;background:#eee7dd}.result-area{font-family:var(--font-cn);line-height:1.75}.topic-table td{line-height:1.6}.studio-nav button{font-weight:650}.studio-nav button.active,.studio-nav button[aria-pressed=true]{background:var(--sand);border-color:var(--pine)}
 #batchTools{margin:12px 0}#batchDetails{margin:10px 0}#batchDetails>summary{cursor:pointer;color:var(--pine);font-weight:650;padding:7px 0}.audit-result{display:grid;gap:7px;margin-top:8px}.audit-result article{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);overflow-wrap:anywhere}.audit-result p,.audit-result li{font-size:13px}.audit-result ul{padding-left:20px;margin:5px 0}.audit-result strong{color:var(--pine)}
+.audit-decision{font-weight:700;border-radius:6px;padding:6px 9px;background:#f6ecd9;color:#5d3a1a}.audit-decision[data-state=revise]{background:#fbe9e4;color:#842d21}.audit-decision[data-state=ready]{background:#e6f1e9;color:#215238}.audit-manual{display:flex;align-items:flex-start;gap:7px;font-size:13px;padding:5px 0}.audit-manual input{margin-top:3px}
 </style>
 </head>
 <body>
@@ -372,17 +373,20 @@ body{font-family:var(--font-cn)}.intro h1,.modal h3,.panel-header h2,.editor-hea
 <div class="modal-overlay" id="auditModal" role="dialog" aria-modal="true" aria-labelledby="auditTitle">
   <div class="modal">
     <h3 id="auditTitle">AI 与渠道预审</h3>
-    <p class="field-note">检测在当前浏览器完成，免费、无需配置，也不会上传正文。AI 文风参考分表示与训练样本的相似倾向，无法核实作者身份、计算 AI 写作比例或预测平台审核。模板、清单和短稿也可能误判。</p>
+    <p class="field-note">先看每篇的发稿建议，再处理命中的风险和待核项。预审只检查正文和所选渠道的部分规则。图片、视频、版权、账号状态和最新平台规则需要人工核对。</p>
     <div class="form-group">
       <label for="auditChannel">准备发布的渠道</label>
       <select id="auditChannel" onchange="drawAudit()"><option value="xhs">小红书</option><option value="gzh">微信公众号</option><option value="other">其他渠道</option></select>
     </div>
-    <details class="topic-edit" id="auditSampleField">
-      <summary>查看或编辑检测样本</summary>
+    <details class="topic-edit">
+      <summary>可选 · AI 文风检测</summary>
+      <p class="field-note">检测免费，在当前浏览器里运行。分数越低，模型判断的 AI 文风倾向越弱。分数不参与发稿建议，也不代表 AI 写作比例。</p>
+      <div id="auditSampleField">
       <div class="form-group"><label for="auditSample">只修改检测样本，原稿保持不变</label><textarea id="auditSample" maxlength="20000" rows="4" placeholder="建议至少保留 120 个汉字"></textarea></div>
+      </div>
+      <div class="action-row"><button type="button" class="btn btn-primary" id="auditStart" onclick="runAudit()">开始免费检测</button></div>
+      <p class="editor-status" id="auditStatus" role="status"></p>
     </details>
-    <div class="action-row"><button type="button" class="btn btn-primary" id="auditStart" onclick="runAudit()">开始免费检测</button></div>
-    <p class="editor-status" id="auditStatus" role="status"></p>
     <div class="audit-result" id="auditResults"></div>
     <button type="button" class="btn btn-quiet" onclick="closeModal('auditModal')">关闭</button>
   </div>
@@ -579,7 +583,7 @@ body{font-family:var(--font-cn)}.intro h1,.modal h3,.panel-header h2,.editor-hea
 <div class="toast" id="toast"></div>
 
 <script src="./api-client.js?v=4.7"></script>
-<script src="./editorial.js?v=4.8"></script>
+<script src="./editorial.js?v=4.9"></script>
 <script src="./local-audit.js?v=4.8"></script>
 <script>
 // ===== 通用角色库（跨门店复用） =====
@@ -909,7 +913,7 @@ const GEO_FORMATS = [
   { id: 'video', platform: '短视频脚本', label: '短视频脚本', tone: '真实探店或品牌讲解', titleLen: 22, wordRange: '30-60秒',
     guidance: '依次输出片名和3–5段时间码，合计30–60秒。每段各写镜头、口播、字幕，区分已拍和待拍。末尾写资料来源、预约或核验动作。未获授权不露脸，不拍婴儿、客户资料或护理记录。无需话题标签。' },
 ];
-const APP_VERSION = 'v4.8';
+const APP_VERSION = 'v4.9';
 const DATA_VERSION = 3; // 数据结构版本，升级时增加
 
 let currentStore = 'nanjiao';
@@ -2195,7 +2199,7 @@ function saveDraft() {
   try {
     localStorage.setItem(DRAFT_KEY, JSON.stringify({
       text: lastResult, storeId: context.storeId, style: context.style, length: context.length,
-      skipChecks: Boolean(context.skipChecks), geoSource: Boolean(context.geoTopic || context.geoEvidence), savedAt: new Date().toISOString(),
+      skipChecks: Boolean(context.skipChecks), incomplete: Boolean(context.incomplete), geoSource: Boolean(context.geoTopic || context.geoEvidence), savedAt: new Date().toISOString(),
       entries: batch?.tasks.map(({ header, status, text, error }) => ({ header, status, text, error })),
     }));
     showToast('草稿已保存到此浏览器，下一次保存将覆盖它');
@@ -2213,7 +2217,7 @@ function restoreDraft() {
       storeId, store,
       style: store.styles.some(item => item.id === draft.style) ? draft.style : selectedStyle,
       length: store.lengths.some(item => item.id === draft.length) ? draft.length : selectedLength,
-      skipChecks: Boolean(draft.skipChecks), geoSource: Boolean(draft.geoSource),
+      skipChecks: Boolean(draft.skipChecks), incomplete: Boolean(draft.incomplete || draft.skipChecks), geoSource: Boolean(draft.geoSource),
     };
     lastResult = draft.text;
     lastResultContext = context;
@@ -2412,9 +2416,9 @@ async function generateArticle() {
       },
     });
     lastResult = result.text;
-    lastResultContext = context;
-    lastBatchReview = null;
     const truncated = result.finishReason === 'length';
+    lastResultContext = {...context,incomplete:truncated};
+    lastBatchReview = null;
     setStatus('generationStatus', (truncated ? '已收到正文，但被输出上限截断，请审核或重试。' : '文章生成完成。') + metricsText(result.metrics));
     showToast(truncated ? '⚠️ 正文被截断' : '✅ 文章生成完成');
   } catch (error) {
@@ -2422,7 +2426,7 @@ async function generateArticle() {
     const partial = error.partial || '';
     if (partial) {
       lastResult = partial;
-      lastResultContext = { ...context, skipChecks: true };
+      lastResultContext = { ...context, skipChecks: true, incomplete: true };
       lastBatchReview = null;
     }
     setStatus('generationStatus', (stopped ? '' : '生成未完成。') + errorText(error) +
@@ -2604,8 +2608,8 @@ function auditOriginal() {
   const context=lastResultContext;
   const channel=['gzh','xhs'].includes(context?.style)?context.style:'other';
   const drafts=lastBatchReview?.tasks.filter(task=>task.text).map(task=>({
-    title:task.header.replace(/^## /,'')+' · '+BATCH_LABELS[task.status],text:task.text
-  })) || [{title:'当前原创稿',text:lastResult}];
+    title:task.header.replace(/^## /,'')+' · '+BATCH_LABELS[task.status],text:task.text,incomplete:task.status!=='done'
+  })) || [{title:'当前原创稿',text:lastResult,incomplete:context?.incomplete}];
   openAudit(drafts,channel);
 }
 function openAudit(drafts,channel) {
@@ -2615,7 +2619,7 @@ function openAudit(drafts,channel) {
   document.getElementById('auditSampleField').hidden=auditDrafts.length!==1;
   document.getElementById('auditSample').value=auditDrafts.length===1?auditDrafts[0].text:'';
   document.getElementById('auditStart').textContent=auditDrafts.length===1?'开始免费检测':'免费检测 '+auditDrafts.length+' 篇';
-  document.getElementById('auditSampleField').open=false;
+  document.getElementById('auditSampleField').closest('details').open=false;
   setStatus('auditStatus','');
   drawAudit();
   document.getElementById('auditModal').classList.add('show');
@@ -2625,15 +2629,38 @@ function drawAudit() {
   document.getElementById('auditResults').replaceChildren(...auditDrafts.map(item=>{
     const card=document.createElement('article');
     const heading=document.createElement('strong');heading.textContent=item.title;
+    const decision=document.createElement('p');
+    decision.className='audit-decision';
+    decision.setAttribute('role','status');
+    const match=DebaoEditorial.publishPreflight(item.text,channel,{incomplete:item.incomplete});
+    const titles={revise:'先修改 · 建议暂缓提交',verify:'待核实 · 核对清单后再提交',ready:'可提交平台审核 · 已完成自查'};
+    const confirm=document.createElement('input');
+    confirm.type='checkbox';
+    const update=()=>{
+      const state=match.status==='revise'?'revise':confirm.checked?'ready':'verify';
+      decision.dataset.state=state;
+      decision.textContent=titles[state];
+    };
+    confirm.checked=item.confirmedChannel===channel&&match.status!=='revise';
+    confirm.addEventListener('change',()=>{item.confirmedChannel=confirm.checked?channel:null;update();});
+    update();
     const score=document.createElement('p');score.textContent=item.result||'AI 文风参考分 · 未检测';
-    const checks=DebaoEditorial.channelRisks(item.text,channel);
     const list=document.createElement('ul');
-    for(const text of checks.length?checks:['未发现当前规则覆盖的显著文字风险。仍需人工核验。']){
+    for(const text of [...match.fixes,...match.checks]){
       const li=document.createElement('li');li.textContent=text;list.append(li);
     }
-    const reminder=document.createElement('p');
-    reminder.textContent='发布前请核对平台最新规则及 AI 内容标识要求。';
-    card.append(heading,score,list,reminder);
+    card.append(heading,decision);
+    if(!match.fixes.length){const note=document.createElement('p');note.textContent='当前文字规则未命中重点风险。';card.append(note);}
+    if(list.childElementCount)card.append(list);
+    const manual=document.createElement('p');
+    manual.textContent='人工核对事实和出处、素材授权与隐私，以及所选渠道的最新规则和 AI 内容标识要求。平台会独立审核。';
+    card.append(manual);
+    if(match.status!=='revise'){
+      const label=document.createElement('label');label.className='audit-manual';
+      label.append(confirm,document.createTextNode(' 我已核对本篇待发内容及上述事项'));
+      card.append(label);
+    }
+    if(item.result)card.append(score);
     if(item.observations?.length){
       const details=document.createElement('details');
       const summary=document.createElement('summary');summary.textContent='查看文风观察';
