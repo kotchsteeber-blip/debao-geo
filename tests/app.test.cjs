@@ -61,7 +61,8 @@ function loadApp(fetchImpl, initialStorage = {}) {
     return run('activeApiId');
   };
   if (fetchImpl && !run('activeApiId')) profile();
-  return { run, element, profile, thunks, storage, download: () => download };
+  return { run, element, profile, thunks, storage, download: () => download,
+    enablePlanner:()=>{context.DebaoEditorial={planPersona:require('../editorial.js').planPersona};} };
 }
 
 const article = (text, finish_reason='stop') => Response.json({ choices: [{ message: { content: text }, finish_reason }] });
@@ -361,12 +362,58 @@ test('one-click public evidence matches the current store and topic, never overw
 test('an empty result no longer reports success, and settings test gives a diagnosis', async () => {
   const ui = loadApp(async () => article(''));
   await ui.run("selectedPersona=0; selectedScene='决策场景'; generateArticle()");
-  assert.match(ui.element('generationStatus').textContent, /生成未完成.*没有返回可用的正文/);
+  assert.match(ui.element('generationStatus').textContent, /生成未完成.*两次都没有返回可用正文/);
   assert.equal(ui.element('resultArea').textContent, '');
   assert.equal(ui.element('batchGenerateBtn').disabled, false);
   await ui.run('testApiConnection()');
   assert.match(ui.element('apiTestStatus').textContent, /连接未通过/);
   assert.equal(ui.element('apiTestBtn').disabled, false);
+});
+
+test('a random role and GEO contract evidence recover from an empty complete response',async()=>{
+  const calls=[];
+  const ui=loadApp(async (_,request)=>{
+    calls.push(JSON.parse(request.body));
+    return article(calls.length===1?'':exactDraft(580,'套餐包含什么，怎么核对'));
+  });
+  ui.enablePlanner();
+  ui.profile('本地模拟','https://example.test/v1','fake-only','mock-model','json');
+  ui.element('shuffleFollow').checked=true;
+  ui.run("randomPersona();selectLength('medium');STORES.nanjiao.promptTemplate='保留门店清楚克制的语气。'");
+  const role=ui.run('STORES.nanjiao.personas[selectedPersona].name');
+  ui.element('geoTopic').value='contract';
+  ui.run('renderGeoSource();fillGeoEvidence()');
+  const evidence=ui.element('geoEvidence').value;
+  assert.match(evidence,/待门店确认.*实际套餐/s);
+  await ui.run('generateArticle()');
+  assert.equal(calls.length,2);
+  assert.deepEqual(calls.map(call=>call.stream),[false,false]);
+  assert.ok(calls[1].max_tokens>calls[0].max_tokens);
+  for(const call of calls){
+    const [{content:prompt},{content:material}]=call.messages;
+    assert.ok(prompt.includes(role));
+    assert.match(prompt,/套餐包含什么[\s\S]*只影响提问方式和语气/);
+    assert.match(prompt,/仅采纳符合选题、公开证据和篇幅/);
+    assert.doesNotMatch(prompt,/25800|喜盈嘉立思公寓/);
+    assert.equal(JSON.parse(material).evidence,evidence);
+  }
+  assert.match(ui.element('generationStatus').textContent,/篇幅已达标.*580 字.*空响应自动恢复/);
+  assert.match(ui.element('reviewContext').textContent,/套餐包含什么/);
+});
+
+test('GEO budget generation works without optional evidence, and never re-requests a filtered response',async()=>{
+  const calls=[];
+  const ui=loadApp(async (_,req)=>{
+    calls.push(JSON.parse(req.body));
+    return article('', 'content_filter');
+  });
+  ui.element('geoTopic').value='contract';
+  ui.run('renderGeoSource()');
+  await ui.run('generateArticle()');
+  assert.equal(calls.length,1);
+  assert.match(calls[0].messages[0].content,/套餐包含什么/);
+  assert.equal(calls[0].messages[1].content,'请生成文章。');
+  assert.match(ui.element('generationStatus').textContent,/拦截了正文/);
 });
 
 test('a failed retry without partial content preserves the previous draft', async () => {
