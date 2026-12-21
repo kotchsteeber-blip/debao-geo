@@ -83,22 +83,39 @@ test('CMS draft conversion keeps HTML inert and forces pending review',()=>{
   assert.equal(result.args.remote_img_local,false);
   assert.match(result.args.content,/<h2>核验步骤<\/h2>/);
   assert.match(result.args.content,/&lt;img/);
-  assert.throws(()=>safeDraft({...input,typeid:3}),/可写栏目/);
+  for(const typeid of [0,-5,2.2,'bad'])assert.throws(()=>safeDraft({...input,typeid}),/可写栏目/);
   assert.throws(()=>safeDraft({...input,approved:false}),/确认已审核/);
   assert.throws(()=>safeDraft({...input,site:'https://example.com'}),/可写栏目/);
+});
+
+const cmsRow=(id,typename,parent_id=0,current_channel=1,is_hidden=0)=>
+  ({id,typename,parent_id,current_channel,is_hidden});
+
+test('live category catalog includes new article leaves with their current parent names and excludes non-article and hidden paths',()=>{
+  const {articleCategories}=require('../cms-bridge.cjs');
+  const rows=[cmsRow(30,'家长指南'),cmsRow(31,'服务项目',0,6),cmsRow(32,'探店准备',31),
+    cmsRow(33,'栏目组',30),cmsRow(34,'预约说明',33),cmsRow(35,'问答',0,6),cmsRow(36,'隐藏',0,1,1),
+    cmsRow(37,'隐藏的子级',36),cmsRow(38,'缺少父级',99),cmsRow(39,'循环 A',40),cmsRow(40,'循环 B',39),
+    cmsRow(41,'正常活动'),{...cmsRow(42,'跳转'),is_part:2},{...cmsRow(43,'已删除'),is_del:1}];
+  assert.deepEqual(articleCategories({list:rows,total:rows.length}),[
+    {id:32,name:'服务项目 / 探店准备'},{id:34,name:'家长指南 / 栏目组 / 预约说明'},{id:41,name:'正常活动'}]);
+  rows[1]={...rows[1],typename:'服务指南'};
+  assert.equal(articleCategories(rows)[0].name,'服务指南 / 探店准备');
+  assert.throws(()=>articleCategories({list:rows,total:rows.length+1}),/完整栏目/);
 });
 
 test('loopback bridge checks origin and token, verifies the CMS receipt and guards retries',async t=>{
   const {createBridge,SITE}=require('../cms-bridge.cjs');
   const calls=[];
+  let rows=[cmsRow(7,'服务项目',0,6),cmsRow(10,'专业护理',7),cmsRow(3,'问答',0,6)];
   const server=createBridge({token:'test-pairing-only',fetcher:async()=>new Response('<main>公开官网证据</main>',{headers:{'Content-Type':'text/html'}}),
     call:async(name,args)=>{
       calls.push(name);
       switch(name){
         case 'cms_site_info':return {web_basehost:SITE,web_name:'广州得宝月子中心'};
-        case 'cms_arctype_list':return [{id:10,current_channel:1,is_hidden:0},{id:3,current_channel:6,is_hidden:0}];
-        case 'cms_archives_create':assert.equal(args.arcrank,-1);return {aid:1234};
-        case 'cms_archives_get':return {aid:1234,typeid:10,arcrank:-1};
+        case 'cms_arctype_list':return {list:rows,total:rows.length};
+        case 'cms_archives_create':assert.equal(args.arcrank,-1);assert.equal(args.typeid,23);return {aid:1234};
+        case 'cms_archives_get':return {aid:1234,typeid:23,arcrank:-1};
       }
     }});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -108,12 +125,20 @@ test('loopback bridge checks origin and token, verifies the CMS receipt and guar
     headers:{Authorization:'Bearer test-pairing-only',Origin:'https://kotchsteeber-blip.github.io','Content-Type':'application/json',...headers},body:JSON.stringify(body)});
   assert.equal((await post('/catalog',{}, {Origin:'https://example.com'})).status,403);
   assert.equal((await post('/catalog',{}, {Authorization:'Bearer wrong'})).status,401);
+  assert.deepEqual((await (await post('/catalog')).json()).categories,[{id:10,name:'服务项目 / 专业护理'}]);
+  rows=[cmsRow(7,'服务项目',0,6),cmsRow(23,'探店指南',7),cmsRow(3,'问答',0,6)];
+  assert.deepEqual((await (await post('/catalog')).json()).categories,[{id:23,name:'服务项目 / 探店指南'}]);
   assert.equal((await post('/inspect',{url:'https://example.com/'})).status,422);
   assert.match((await (await post('/inspect',{url:SITE+'/'})).json()).html,/公开官网证据/);
-  const draft={id:'draft-test-1234',title:'夜间照护问答',text:'这是一个只用测试服务的待审核模拟正文。按对应门店核对夜间交接、照护安排和价格。',typeid:10,site:SITE,approved:true};
+  const draft={id:'draft-test-1234',title:'探店指南',text:'这是一个只用测试服务的待审核模拟正文。按对应门店核对夜间交接、照护安排和价格。',typeid:23,site:SITE,approved:true,category:'服务项目 / 探店指南'};
+  assert.match((await (await post('/draft',{...draft,typeid:10})).json()).error,/不可写/);
+  assert.match((await (await post('/draft',{...draft,typeid:3})).json()).error,/不可写/);
+  assert.match((await (await post('/draft',{...draft,category:'旧栏目名'})).json()).error,/已变更/);
+  assert.equal(calls.filter(n=>n==='cms_archives_create').length,0);
   const one=await (await post('/draft',draft)).json();
   assert.equal(one.status,'review');
   assert.equal(one.aid,1234);
+  assert.equal(one.category,'服务项目 / 探店指南');
   assert.deepEqual(await (await post('/draft',draft)).json(),one);
   assert.equal(calls.filter(n=>n==='cms_archives_create').length,1);
 });
