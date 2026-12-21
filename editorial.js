@@ -46,6 +46,33 @@
   function cleanText(text, max = 18000) {
     return String(text || '').replace(/\u0000/g,'').replace(/\r\n?/g,'\n').trim().slice(0,max);
   }
+  function channelRisks(text,channel) {
+    const issues=[];
+    if (/包治|治愈率|保证(?:恢复|效果|治愈)|百分百|永久根治|绝对安全|全网第一|行业第一|唯一指定/.test(text)) issues.push('发现可能的疗效承诺或绝对化宣传，需逐句核实。');
+    if (/1[3-9]\d{9}|\d{17}[\dXx]/.test(text)) issues.push('疑似联系方式或证件号，检查是否涉及个人信息。');
+    if (/我(?:亲身|亲测|入住|住了)|真实(?:客户|宝妈)反馈/.test(text)) issues.push('检查亲历或客户评价是否有真实授权与可核验出处。');
+    if (!/资料来源|来源与待核|待核|https?:\/\//.test(text)) issues.push('请补事实来源并核对门店、价格、服务范围与有效日期。');
+    if (channel==='xhs' && /加(?:我|微信|V|vx)|私下联系|扫码付款|微信号/.test(text)) issues.push('发现站外联系或交易表述，发布前按小红书当前规则人工核查。');
+    if (channel==='gzh' && /转发(?:即可|领取|解锁)|集赞|分享(?:即可|领取)/.test(text)) issues.push('发现可能的诱导分享，发布前按微信公众号当前规则人工核查。');
+    return issues;
+  }
+  async function tmsIdentify(text,key,fetcher=fetch) {
+    if (!key) throw new Error('请填入本机腾讯云识别配对码。');
+    if (Array.from(text).length>2000) throw new Error('本稿超过本机识别的 2,000 字符上限。请先在检测窗口选取代表段落。');
+    let res;
+    try {
+      res=await fetcher('http://127.0.0.1:8798/ai-text',{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',
+        headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify({text}),signal:AbortSignal.timeout(22000)});
+    } catch {throw new Error('未连接本机腾讯云识别服务。请先启动服务，并允许工坊访问本机地址。');}
+    if(!res.ok){
+      if(res.status===401)throw new Error('本机识别配对码无效或服务已重启。');
+      if(res.status===429)throw new Error('本机识别服务已有请求正在处理。');
+      throw new Error('腾讯云未完成本次识别。请检查识别配置、账号或额度。');
+    }
+    const data=await res.json();
+    if(data?.provider!=='Tencent Cloud TMS'||!Number.isInteger(data.score)||data.score<0||data.score>100)throw new Error('未收到有效识别结果。');
+    return data.score;
+  }
   function checkedCatalog(result) {
     if(result?.site!==BRAND || !Array.isArray(result.categories) || !Number.isSafeInteger(result.time) ||
       result.time<=0 || result.time>Date.now()+300000)throw new Error('未能确认官网站点及栏目列表。');
@@ -278,7 +305,7 @@
         '<section><h3 class="ed-step">05　审稿与保存</h3><p class="field-note" id="edDraftContext"></p>'+
         field('edResult','可编辑文稿',ta('edResult','二创结果会出现在这里，也可手动编辑。','editor-copy',48000))+
         '<p class="editor-status" id="edResultStatus" role="status"></p><div class="editor-actions">'+btn('edSave','保存文稿','primary')+
-        btn('edCopy','复制')+btn('edDownload','下载 Markdown')+'</div>'+
+        btn('edCopy','复制')+btn('edDownload','下载 Markdown')+btn('edAudit','AI 与渠道预审')+'</div>'+
         '<div id="edCms" class="topic-edit" hidden><h3>送审到得宝官网</h3><p class="field-note">栏目自动读取。只有写入待审核稿件时才需要送审授权。</p>'+
         field('edCategory','目标栏目','<select id="edCategory" aria-describedby="edCatalogStatus">'+option('','等待读取官网栏目')+'</select>',req)+
         '<p id="edCatalogStatus" class="editor-status" role="status">选择官网渠道后自动读取。</p>'+
@@ -838,6 +865,7 @@
         edConnect:()=>{returnAfterConnect=true;bridge.showPane('library');},
         edRefreshCategories:()=>loadCmsCategories(),cmsConnect:connectCms,cmsDisconnect:disconnectCms,
         edCopy:()=>navigator.clipboard.writeText(val('edResult')).then(()=>display('edResultStatus','已复制文稿。')).catch(e=>notifyError('edResultStatus',e)),
+        edAudit:()=>bridge.openAudit([{title:'当前二创稿',text:val('edResult')}],val('edChannel')),
         edDownload:()=>{if(val('edResult').trim())download(val('edResult'),'得宝编辑稿.md');},tgNew:()=>editTopic(),tgSave:saveTopic,tgClose:()=>{by('tgEdit').open=false;},
         tgKeep:keepReport,tgStop:()=>{if(active?.kind==='inspect'){active.stop.abort();syncInspection();}},
         tgWrite:()=>{try{startTopicRewrite(topicBy(inspection?.id));}catch(e){notifyError('tgReportStatus',e);}},
@@ -915,6 +943,6 @@
       inspectContext();
     }};
   }
-  const api={mountDesk,BRAND,FAQ,sourceFor,seedTopics,channels,sourceURL,cleanText,editorialMessages,planPersona,createDatabase,fetchMaterial,htmlMaterial,docxMaterial,readSiteCatalog};
+  const api={mountDesk,BRAND,FAQ,sourceFor,seedTopics,channels,sourceURL,cleanText,editorialMessages,planPersona,createDatabase,fetchMaterial,htmlMaterial,docxMaterial,readSiteCatalog,channelRisks,tmsIdentify};
   if(typeof module!=='undefined' && module.exports)module.exports=api;else root.DebaoEditorial=api;
 })(globalThis);
