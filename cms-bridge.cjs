@@ -6,20 +6,42 @@ const {randomBytes,timingSafeEqual}=require('node:crypto');
 const SITE='https://www.debaoyuezi.com';
 const ENDPOINT=SITE+'/index.php?m=api&c=EyouMcpApi&a=mcp';
 const ORIGINS=new Set(['https://kotchsteeber-blip.github.io']);
-const SECTIONS=Object.freeze({
-  13:'企业动态 / 企业动态',14:'企业动态 / 企业新闻',10:'服务项目 / 专业护理',11:'服务项目 / 科学喂养',
-  12:'服务项目 / 营养膳食',5:'服务项目 / 产后恢复',15:'服务项目 / 贴心管家',9:'品牌活动',
-});
 const PAGES=new Set(['/', '/index.php?m=plugins&c=Ask&a=index', ...[16,17,18,19,20,7].map(id=>'/index.php?m=home&c=Lists&a=index&tid='+id)]);
 
 const htmlEscape=value=>String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);
 const plain=(value,maximum)=>typeof value==='string'?value.trim().slice(0,maximum):'';
 
+function articleCategories(records) {
+  const rows=Array.isArray(records)?records:records?.data||records?.list||records?.arctypes;
+  if(!Array.isArray(rows) || (records.total!=null && Number(records.total)!==rows.length))throw new Error('官网未返回完整栏目列表。');
+  const nodes=new Map();
+  for(const row of rows){
+    const id=Number(row?.id);
+    if(!Number.isSafeInteger(id)||id<=0||nodes.has(id))throw new Error('官网栏目编号无效。');
+    nodes.set(id,row);
+  }
+  const parents=new Set(rows.map(row=>Number(row.parent_id)));
+  const result=[];
+  for(const [id,row] of nodes){
+    if(Number(row.current_channel)!==1 || parents.has(id) || Number(row.is_part||0)!==0)continue;
+    const path=[], seen=new Set();
+    let node=row;
+    while(node){
+      const current=Number(node.id), name=plain(node.typename,100), parent=Number(node.parent_id);
+      if(seen.has(current)||!name||String(node.is_hidden)!=='0'||Number(node.is_del||0)!==0||Number(node.is_part||0)===2)break;
+      seen.add(current);path.unshift(name);
+      if(parent===0){result.push({id,name:path.join(' / ')});break;}
+      node=nodes.get(parent);
+    }
+  }
+  return result;
+}
+
 function safeDraft(input) {
   if(!input||typeof input!=='object')throw new Error('稿件无效。');
   const id=plain(input.id,120),title=plain(input.title,120),body=plain(input.text,48000);
   const typeid=Number(input.typeid);
-  if(!/^[a-z0-9-]{10,120}$/i.test(id)||!title||body.length<30||!Object.hasOwn(SECTIONS,typeid)||
+  if(!/^[a-z0-9-]{10,120}$/i.test(id)||!title||body.length<30||!Number.isSafeInteger(typeid)||typeid<=0||
     input.approved!==true || input.site!==SITE)throw new Error('请选择可写栏目，填写完整稿件并确认已审核。');
   if(/保证(?:恢复|效果|治愈)|百分百|包治|永久根治|绝对安全/.test(body))throw new Error('稿件含保证性表述，请复核。');
   // Escape every line before adding server-owned markup. No HTML, images or external links are loaded by the CMS.
@@ -72,18 +94,11 @@ function createCmsClient(key,fetcher=fetch) {
 
 function createBridge({token,call,fetcher=fetch,origins=ORIGINS}) {
   const receipts=new Map();
-  let catalog;
   async function getCatalog() {
-    if(catalog && Date.now()-catalog.time<180000)return catalog;
     const site=await call('cms_site_info');
     if(site.web_basehost?.replace(/\/$/,'')!==SITE)throw new Error('官网站点身份不匹配。');
     const records=await call('cms_arctype_list');
-    const rows=Array.isArray(records)?records:records.data||records.list||records.arctypes;
-    if(!Array.isArray(rows))throw new Error('无法核对栏目。');
-    const categories=rows.filter(x=>Object.hasOwn(SECTIONS,x.id)&&Number(x.current_channel)===1&&Number(x.is_hidden)===0)
-      .map(x=>({id:Number(x.id),name:SECTIONS[x.id]}));
-    catalog={site:SITE,name:site.web_name,categories,time:Date.now()};
-    return catalog;
+    return {site:SITE,name:site.web_name,categories:articleCategories(records),time:Date.now()};
   }
   async function inspect(value) {
     const url=new URL(value||SITE+'/');
@@ -107,9 +122,12 @@ function createBridge({token,call,fetcher=fetch,origins=ORIGINS}) {
     }
     if(receipts.size>=1000)throw new Error('本次连接的送审记录已满。请检查官网后台后重启连接。');
     receipts.set(record.id,{pending:true});
+    let category;
     try {
       const live=await getCatalog();
-      if(!live.categories.some(x=>x.id===record.typeid))throw new Error('目标栏目当前不可用。');
+      category=live.categories.find(x=>x.id===record.typeid);
+      if(!category)throw new Error('目标栏目当前不可写，请刷新栏目后重新选择。');
+      if(payload.category!=null&&payload.category!==category.name)throw new Error('目标栏目的名称或层级已变更，请刷新栏目后重新确认。');
     }catch(error){receipts.delete(record.id);throw error;}
     const result=await call('cms_archives_create',record.args);
     const aid=Number(result.aid || result.data?.aid);
@@ -118,7 +136,7 @@ function createBridge({token,call,fetcher=fetch,origins=ORIGINS}) {
     const draft=response.data?.archive||response.data||response.archive||response;
     if(Number(draft.arcrank)!==-1||Number(draft.typeid)!==record.typeid||
       (draft.aid!=null&&Number(draft.aid)!==aid))throw new Error('已获文稿 ID '+aid+'，但未能确认官网待审核状态。请先查后台。');
-    const receipt={aid,site:SITE,typeid:record.typeid,category:SECTIONS[record.typeid],status:'review'};
+    const receipt={aid,site:SITE,typeid:record.typeid,category:category.name,status:'review'};
     receipts.set(record.id,receipt);
     return receipt;
   }
@@ -157,4 +175,4 @@ if(require.main===module){
     server.listen(port,'127.0.0.1',()=>console.log('得宝官网本机连接已开启。配对码：'+token+'\n地址：http://127.0.0.1:'+port));
   }
 }
-module.exports={SITE,createCmsClient,createBridge,safeDraft};
+module.exports={SITE,createCmsClient,createBridge,safeDraft,articleCategories};
