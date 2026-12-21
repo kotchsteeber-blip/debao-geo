@@ -2,8 +2,8 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {sourceURL,sourceFor,cleanText,seedTopics,channels,planPersona,editorialMessages,fetchMaterial,docxMaterial,createDatabase,readSiteCatalog}=require('../editorial.js');
-const {channelRisks,tmsIdentify}=require('../editorial.js');
-const {createTmsServer}=require('../tms-bridge.cjs');
+const {channelRisks}=require('../editorial.js');
+const {auditText}=require('../local-audit.js');
 
 test('channel reminders do not imply approval and differ by publishing channel',()=>{
   assert.match(channelRisks('看完加微信，保证恢复。','xhs').join(' '),/疗效.*站外/);
@@ -11,38 +11,20 @@ test('channel reminders do not imply approval and differ by publishing channel',
   assert.deepEqual(channelRisks('资料来源为官网门店页，待核价格。','other'),[]);
 });
 
-test('TMS readback sends explicit samples to the loopback bridge and validates the score',async()=>{
-  const result=await tmsIdentify('示例正文','mock-pair',async (url,req)=>{
-    assert.equal(url,'http://127.0.0.1:8798/ai-text');
-    assert.equal(req.credentials,'omit');
-    assert.equal(req.redirect,'error');
-    assert.equal(req.headers.Authorization,'Bearer mock-pair');
-    assert.deepEqual(JSON.parse(req.body),{text:'示例正文'});
-    return Response.json({provider:'Tencent Cloud TMS',score:71});
-  });
-  assert.equal(result,71);
-  await assert.rejects(tmsIdentify('示例','mock-pair',async()=>Response.json({provider:'Other',score:71})),/有效识别结果/);
-  await assert.rejects(tmsIdentify('字'.repeat(2001),'mock-pair',async()=>assert.fail('never send')),/2,000/);
+test('local audit is deterministic, has bounded input and avoids scoring short or non-Chinese text',()=>{
+  const text='第一次去看房时，先约好参观时间，问问开放区域有哪些。把现场见到的服务清单和回家后想了解的问题分开写。'.repeat(5);
+  const result=auditText(text);
+  assert.equal(result.status,'scored');
+  assert.ok(Number.isInteger(result.score) && result.score>=0 && result.score<=100);
+  assert.deepEqual(result,auditText(text+'\n#探店清单\nhttps://example.test/test'));
+  assert.equal(auditText('预约前确认参观时间。').score,null);
+  assert.equal(auditText('A long sample in English should not imply a Chinese benchmark.'.repeat(80)).status,'sample');
+  assert.equal(auditText('字'.repeat(20001)).status,'long');
 });
 
-test('TMS loopback bridge enforces origin and pairing and calls only the AI text strategy',async(t)=>{
-  const origin='https://kotchsteeber-blip.github.io';
-  const calls=[];
-  const server=createTmsServer({origin,bizType:'mock-biz',token:'mock-pair',tms:{
-    async TextModeration(args){calls.push(args);return {Score:71,Label:'AIGC',RequestId:'mock-request',Keywords:['discard']};}
-  }});
-  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  t.after(()=>server.close());
-  const url='http://127.0.0.1:'+server.address().port+'/ai-text';
-  const post=(sender,token,text)=>fetch(url,{method:'POST',
-    headers:{origin:sender,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({text})});
-  assert.equal((await post('https://other.invalid','mock-pair','测试')).status,403);
-  assert.equal((await post(origin,'bad','测试')).status,401);
-  assert.equal((await post(origin,'mock-pair','字'.repeat(2001))).status,400);
-  assert.equal(calls.length,0);
-  const res=await post(origin,'mock-pair','中文测试');
-  assert.deepEqual(await res.json(),{provider:'Tencent Cloud TMS',score:71,label:'AIGC',requestId:'mock-request'});
-  assert.deepEqual(calls,[{Type:'TEXT_AIGC',BizType:'mock-biz',SourceLanguage:'zh',Content:Buffer.from('中文测试').toString('base64')}]);
+test('voice observations explain visible writing traits without claiming authorship',()=>{
+  const sample='首先说明预约流程。其次核对当日接待安排。此外还需要核实清单。值得一提的是现场资料需要核实。'.repeat(7);
+  assert.match(auditText(sample).observations.join(' '),/相同开头.*常见套语.*连接词/);
 });
 
 test('GEO topic list contains the eight plan items and keeps unconfirmed facts explicit',()=>{
