@@ -11,6 +11,27 @@ const PAGES=new Set(['/', '/index.php?m=plugins&c=Ask&a=index', ...[16,17,18,19,
 const htmlEscape=value=>String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);
 const plain=(value,maximum)=>typeof value==='string'?value.trim().slice(0,maximum):'';
 
+async function publicMaterial(value,fetcher=fetch) {
+  let url;
+  try{url=new URL(value);}catch{throw new Error('请输入完整的美篇公开文章链接。');}
+  if(url.origin!=='https://www.meipian.cn'||url.username||url.password||!/^\/[a-z\d]{6,20}\/?$/i.test(url.pathname))
+    throw new Error('当前读取助手只支持 www.meipian.cn 的公开文章。');
+  url=new URL(url.pathname.replace(/\/$/,''),url.origin);
+  const res=await fetcher(url.href,{redirect:'error',signal:AbortSignal.timeout(8500),headers:{Accept:'text/html'}});
+  if(!res.ok)throw new Error('美篇返回 HTTP '+res.status+'，请确认文章公开且链接正确。');
+  if(!/^text\/html\b/i.test(res.headers.get('Content-Type')||''))throw new Error('美篇没有返回网页正文。');
+  const chunks=[];let size=0;
+  for await(const chunk of res.body){
+    size+=chunk.byteLength;
+    if(size>900000)throw new Error('文章网页超过读取上限，请复制所需段落。');
+    chunks.push(chunk);
+  }
+  const html=Buffer.concat(chunks).toString('utf8');
+  const article=html.match(/<article\b[^>]*>[\s\S]*?<\/article\s*>/i)?.[0];
+  if(!article)throw new Error('未找到公开正文。请打开原文确认文章可读，或粘贴正文。');
+  return {url:url.href,html:article};
+}
+
 function articleCategories(records) {
   const rows=Array.isArray(records)?records:records?.data||records?.list||records?.arctypes;
   if(!Array.isArray(rows) || (records.total!=null && Number(records.total)!==rows.length))throw new Error('官网未返回完整栏目列表。');
@@ -94,6 +115,7 @@ function createCmsClient(key,fetcher=fetch) {
 
 function createBridge({token,call,fetcher=fetch,origins=ORIGINS}) {
   const receipts=new Map();
+  let materialReads=0;
   async function getCatalog() {
     const site=await call('cms_site_info');
     if(site.web_basehost?.replace(/\/$/,'')!==SITE)throw new Error('官网站点身份不匹配。');
@@ -153,7 +175,15 @@ function createBridge({token,call,fetcher=fetch,origins=ORIGINS}) {
       if(req.headers['access-control-request-private-network']==='true')res.setHeader('Access-Control-Allow-Private-Network','true');
     }
     if(req.method==='OPTIONS'){res.writeHead(origin?204:403);return res.end();}
-    if(req.method!=='POST'||!safeKey(req.headers.authorization,'Bearer '+token))return send(401,{error:'配对码无效或本机服务未授权。'});
+    if(req.method==='POST'&&req.url==='/material'){
+      if(!origin || !/^application\/json\b/i.test(req.headers['content-type']||''))return send(403,{error:'请从得宝工坊读取公开素材。'});
+      if(materialReads>=4)return send(429,{error:'素材读取任务较多，请稍后重试。'});
+      materialReads++;
+      try{return send(200,await publicMaterial((await parseBody(req,2048)).url,fetcher));}
+      catch(error){return send(422,{error:['TypeError','TimeoutError','AbortError'].includes(error?.name)?'暂时无法访问美篇，请确认链接可公开访问后重试。':error.message});}
+      finally{materialReads--;}
+    }
+    if(req.method!=='POST'||!call||!token||!safeKey(req.headers.authorization,'Bearer '+token))return send(401,{error:'配对码无效或本机服务未授权。'});
     try {
       if(req.url==='/catalog')return send(200,await getCatalog());
       if(req.url==='/inspect')return send(200,await inspect((await parseBody(req,2048)).url));
@@ -165,14 +195,16 @@ function createBridge({token,call,fetcher=fetch,origins=ORIGINS}) {
 
 if(require.main===module){
   const key=process.env.DEBAO_CMS_KEY;
-  if(!key){console.error('请在当前进程环境提供 DEBAO_CMS_KEY。不要保存到仓库。');process.exitCode=1;}
+  const materialOnly=process.argv.includes('--material-only');
+  if(!key&&!materialOnly){console.error('读取素材可运行 node cms-bridge.cjs --material-only。使用官网送审时请在当前进程提供 DEBAO_CMS_KEY。');process.exitCode=1;}
   else {
-    const token=process.env.DEBAO_BRIDGE_TOKEN||randomBytes(18).toString('base64url');
+    const token=materialOnly?'':process.env.DEBAO_BRIDGE_TOKEN||randomBytes(18).toString('base64url');
     const port=Number(process.env.DEBAO_BRIDGE_PORT||8794);
     const origins=new Set(ORIGINS);
     if(process.env.DEBAO_PREVIEW_ORIGIN && /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.DEBAO_PREVIEW_ORIGIN))origins.add(process.env.DEBAO_PREVIEW_ORIGIN);
-    const server=createBridge({token,call:createCmsClient(key),origins});
-    server.listen(port,'127.0.0.1',()=>console.log('得宝官网本机连接已开启。配对码：'+token+'\n地址：http://127.0.0.1:'+port));
+    const server=createBridge({token,call:materialOnly?null:createCmsClient(key),origins});
+    server.listen(port,'127.0.0.1',()=>console.log(materialOnly?'得宝素材读取助手已启动。\n地址：http://127.0.0.1:'+port:
+      '得宝官网连接及素材读取已开启。配对码：'+token+'\n地址：http://127.0.0.1:'+port));
   }
 }
-module.exports={SITE,createCmsClient,createBridge,safeDraft,articleCategories};
+module.exports={SITE,createCmsClient,createBridge,safeDraft,articleCategories,publicMaterial};
