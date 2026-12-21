@@ -46,15 +46,24 @@
   function cleanText(text, max = 18000) {
     return String(text || '').replace(/\u0000/g,'').replace(/\r\n?/g,'\n').trim().slice(0,max);
   }
-  function channelRisks(text,channel) {
-    const issues=[];
-    if (/包治|治愈率|保证(?:恢复|效果|治愈)|百分百|永久根治|绝对安全|全网第一|行业第一|唯一指定/.test(text)) issues.push('发现可能的疗效承诺或绝对化宣传，需逐句核实。');
-    if (/1[3-9]\d{9}|\d{17}[\dXx]/.test(text)) issues.push('疑似联系方式或证件号，检查是否涉及个人信息。');
-    if (/我(?:亲身|亲测|入住|住了)|真实(?:客户|宝妈)反馈/.test(text)) issues.push('检查亲历或客户评价是否有真实授权与可核验出处。');
-    if (!/资料来源|来源与待核|待核|https?:\/\//.test(text)) issues.push('请补事实来源并核对门店、价格、服务范围与有效日期。');
-    if (channel==='xhs' && /加(?:我|微信|V|vx)|私下联系|扫码付款|微信号/.test(text)) issues.push('发现站外联系或交易表述，发布前按小红书当前规则人工核查。');
-    if (channel==='gzh' && /转发(?:即可|领取|解锁)|集赞|分享(?:即可|领取)/.test(text)) issues.push('发现可能的诱导分享，发布前按微信公众号当前规则人工核查。');
-    return issues;
+  function publishPreflight(text,channel,{confirmed=false,incomplete=false}={}) {
+    const draft=String(text||'').normalize('NFKC');
+    const fixes=[], checks=[];
+    function flag(list, pattern, advice) {
+      const hit=draft.match(pattern);
+      if(hit)list.push(advice+(hit[0].length<=30?' 命中「'+hit[0]+'」。':''));
+    }
+    if(!draft.trim()||incomplete)fixes.push('正文为空或未完整生成。补齐并阅读全稿后，再做预审。');
+    flag(fixes,/包治|治愈率|保证\s*(?:恢复|效果|治愈)|百分百|永久根治|绝对安全|全网第一|行业第一|唯一指定/,'发现疑似疗效承诺或绝对化宣传。逐句复核，把相关承诺改成可核实的服务事实。');
+    if (/(?:^|[^\d])(?:1[3-9]\d{9}|\d{17}[\dXx])(?:$|[^\d])/.test(draft)) fixes.push('正文疑似含手机号或证件号。隐去个人信息。对外联系方式请用渠道允许的方式展示。');
+    flag(fixes,/(?:【|\[|（)\s*(?:待核实|待核|待补|待确认|待填|价格待定)\s*(?:】|\]|）)|【插入[^】\n]{1,16}】/,'正文有待编辑标记。补实后删除标记，或删除未经确认的说法。');
+    if (channel==='xhs') flag(fixes,/(?:加|添加|扫码加)\s*(?:我(?:的)?微信|微信|V\b|vx\b)|私下联系|扫码付款|微信号\s*[:：]/i,'疑似小红书站外导流或交易。检查语境，改用平台允许的联系和交易方式。');
+    if (channel==='gzh') flag(fixes,/转发\s*(?:即可|领取|解锁)|集赞|分享\s*(?:即可|领取|解锁)/,'疑似微信公众号诱导分享。检查是否用转发、集赞来换取奖励或解锁内容。');
+    flag(checks,/我(?:亲身|亲测|入住|住了)|真实(?:客户|宝妈)反馈/,'亲历与客户评价需核验真实性、引用出处和使用授权。');
+    if (/(?:资料来源|来源与待核)[^\n]{0,60}(?:待核|待确认)|(?:待核|待确认)(?:价格|门店|服务|资质|人数|有效期)/.test(draft)) checks.push('稿件包含待核事项。逐条确认，有不确定的内容先移出待发正文。');
+    else if (!/https?:\/\/[^\s<>()]+|(?:资料来源|参考来源|来源材料)\s*[:：]\s*\S/.test(draft)) checks.push('未识别到明确的信源标记。有门店、价格、资质或服务事实时，请核对并记录可追溯来源。');
+    if(channel==='other') checks.push('当前未选择小红书或微信公众号，本次只应用通用文字规则。请自行核对实际渠道的细则。');
+    return {status:fixes.length?'revise':confirmed?'ready':'verify',fixes,checks};
   }
   function checkedCatalog(result) {
     if(result?.site!==BRAND || !Array.isArray(result.categories) || !Number.isSafeInteger(result.time) ||
@@ -93,6 +102,40 @@
       publicStorePage: sourceFor(store.id), topic:cleanText(topic,1200), marketMaterial:cleanText(material), materialSource:cleanText(url,2000),
       checkedDebaoEvidence:cleanText(evidence,5000), inspection:cleanText(inspection,5000),
     })}];
+  }
+  async function requestInspection(api,config,messages,signal,onRetry) {
+    const cap=config.outputLimit || 8192;
+    const base=Math.min(cap,2200);
+    const extended=Math.min(cap,4800);
+    const request=(stream,maxTokens,prompt)=>api.request({...config,stream},{messages:prompt,maxTokens,signal});
+    let first, failure;
+    try {first=await request(config.stream,base,messages);}
+    catch(e){
+      if(signal?.aborted||!['empty','protocol','interrupted'].includes(e.code))throw e;
+      failure=e;
+    }
+    if(first?.text?.trim()&&first.finishReason!=='length')return first;
+    const needsRoom=first?.finishReason==='length'||failure?.finishReason==='length'||failure?.reasoningSeen;
+    if(signal?.aborted)throw signal.reason;
+    if(config.stream||extended>base){
+      onRetry?.();
+      const compact=messages.map((message,index)=>index===0&&message.role==='system'?{...message,content:message.content+
+        '\n\n请直接输出完整的四节计划，每节用简短要点，合计约 500–750 个汉字。保留证据状态、事实边界和下一步。'}:message);
+      const retry=await request(false,needsRoom||!config.stream?extended:base,compact);
+      if(retry.text?.trim()&&retry.finishReason!=='length')return retry;
+    }
+    throw failure || Object.assign(new Error('模型未返回完整的巡检计划。'),{code:'incomplete'});
+  }
+  function localInspectionPlan(topic,evidenceState,url) {
+    const value=(part,missing)=>cleanText(part,900)||missing;
+    const sections=[
+      '本地备选计划 · 依据题库整理，须人工核对。',
+      '## 现有官网证据\n'+evidenceState+(url?'\n来源入口：'+url:'')+'\n'+value(topic.facts,'请核实该门店的服务事实与适用条件。'),
+      '## 官网缺口\n'+value(topic.website,'核对官网是否已回答这个问题，记录缺失信息和负责核验的人。'),
+      '## 视频及口播\n'+value(topic.video,'先列可拍空镜和经授权的讲解，现场核对后再定脚本。')+'\n开场方向：把「'+value(topic.title,'本次选题')+'」作为提问，接一条家长能当场核验的行动建议。',
+      '## 文章与短文案\n'+value(topic.social,'选定渠道，用实际可核验信息完成问答或清单。')+'\n待核：适用门店、事实出处及更新日期。核对后可带此计划去二创。',
+    ];
+    return sections.join('\n\n');
   }
   function planPersona(persona, store, style, random = Math.random) {
     const take = xs => xs[Math.floor(random()*xs.length)];
@@ -755,12 +798,19 @@
         } catch { evidenceState='未能读取官网正文。计划仅根据题库线索整理，涉及门店的事实请打开官网和门店资料核实。'; }
         if(job.stop.signal.aborted)throw new Error('已停止巡检。');
         display('tgReportStatus',evidenceState+' 正在用当前模型整理内容计划…');
-        const result=await DebaoApi.request(job.config,{signal:job.stop.signal,maxTokens:2000,
-          messages:editorialMessages({store,channel:'official',mode:'inspect',material:topic.market,url,
-            topic:topic.title,evidence:checked,inspection:[evidenceState,topic.facts,topic.website,topic.video,topic.social].join('\n')})});
-        const truncated=result.finishReason==='length';
-        showReport(topic,{state:'ready',text:evidenceState+'\n\n'+result.text,context,url,message:
-          (truncated?'计划达到模型输出上限，部分内容可能缺失。':'已生成巡检计划。请核对引用、门店和待核事项，再保存到题库。')+timing(result.metrics)});
+        const messages=editorialMessages({store,channel:'official',mode:'inspect',material:topic.market,url,
+          topic:topic.title,evidence:checked,inspection:[evidenceState,topic.facts,topic.website,topic.video,topic.social].join('\n')});
+        try {
+          const result=await requestInspection(DebaoApi,job.config,messages,job.stop.signal,()=>
+            display('tgReportStatus','暂未取得完整计划。正在用完整响应自动再试一次，不会修改 API 设置…'));
+          if(job.stop.signal.aborted)throw job.stop.signal.reason;
+          showReport(topic,{state:'ready',text:evidenceState+'\n\n'+result.text,context,url,message:
+            '已生成巡检计划。请核对引用、门店和待核事项，再保存到题库。'+timing(result.metrics)});
+        } catch(e) {
+          if(job.stop.signal.aborted||!['empty','incomplete','protocol','interrupted','request','route'].includes(e?.code))throw e;
+          showReport(topic,{state:'ready',text:localInspectionPlan(topic,evidenceState,url),context,url,message:
+            '未取得完整的模型计划，已按题库提供本地备选。请先核对官网与门店资料，再保存。'});
+        }
       } catch(e){
         if(job&&inspection) {
           inspection.state='failed';
@@ -926,6 +976,6 @@
       inspectContext();
     }};
   }
-  const api={mountDesk,BRAND,FAQ,sourceFor,seedTopics,channels,sourceURL,cleanText,editorialMessages,planPersona,createDatabase,fetchMaterial,htmlMaterial,docxMaterial,readSiteCatalog,channelRisks};
+  const api={mountDesk,BRAND,FAQ,sourceFor,seedTopics,channels,sourceURL,cleanText,editorialMessages,planPersona,createDatabase,fetchMaterial,htmlMaterial,docxMaterial,readSiteCatalog,publishPreflight,requestInspection,localInspectionPlan};
   if(typeof module!=='undefined' && module.exports)module.exports=api;else root.DebaoEditorial=api;
 })(globalThis);
