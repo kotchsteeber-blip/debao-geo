@@ -31,12 +31,14 @@ test('each editorial channel uses the saved brand instruction and isolates exter
 });
 
 test('wording planner pairs service, decision and visit roles with relevant options and respects store data',()=>{
-  const store={sellingPoints:[{id:'nurse'},{id:'price'},{id:'meal'}],scenes:['决策场景','突发场景','日常场景','安利场景'],
-    purposes:['建立信任','种草安利','打破认知'],lengths:['xshort','short','medium','long'].map(id=>({id}))};
+  const store={sellingPoints:[{id:'nurse'},{id:'price'},{id:'meal'}],scenes:['决策场景','突发场景','日常场景','案例场景'],
+    purposes:['建立信任','种草案例','打破认知'],lengths:['xshort','short','medium','long'].map(id=>({id}))};
   for(const [id,scene,purpose,length] of [['nurse','决策场景','建立信任','short'],['price','决策场景','建立信任','medium'],['meal','日常场景','建立信任','xshort']]){
     assert.deepEqual(planPersona({sellingPoints:[id,'other-store-only']},store,'official',()=>0),{scene,purpose,length,sellingPoints:[id]});
   }
   assert.equal(planPersona({sellingPoints:['meal']},store,'video',()=>0).length,'short');
+  assert.equal(planPersona({sellingPoints:['meal']},store,'official',()=>0.99).scene,'案例场景');
+  assert.equal(planPersona({sellingPoints:['meal']},store,'official',()=>0.99).purpose,'种草案例');
 });
 
 test('only public HTTPS sources are accepted and fetch never forwards credentials',async()=>{
