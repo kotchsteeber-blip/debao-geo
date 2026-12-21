@@ -56,23 +56,6 @@
     if (channel==='gzh' && /转发(?:即可|领取|解锁)|集赞|分享(?:即可|领取)/.test(text)) issues.push('发现可能的诱导分享，发布前按微信公众号当前规则人工核查。');
     return issues;
   }
-  async function tmsIdentify(text,key,fetcher=fetch) {
-    if (!key) throw new Error('请填入本机腾讯云识别配对码。');
-    if (Array.from(text).length>2000) throw new Error('本稿超过本机识别的 2,000 字符上限。请先在检测窗口选取代表段落。');
-    let res;
-    try {
-      res=await fetcher('http://127.0.0.1:8798/ai-text',{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',
-        headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify({text}),signal:AbortSignal.timeout(22000)});
-    } catch {throw new Error('未连接本机腾讯云识别服务。请先启动服务，并允许工坊访问本机地址。');}
-    if(!res.ok){
-      if(res.status===401)throw new Error('本机识别配对码无效或服务已重启。');
-      if(res.status===429)throw new Error('本机识别服务已有请求正在处理。');
-      throw new Error('腾讯云未完成本次识别。请检查识别配置、账号或额度。');
-    }
-    const data=await res.json();
-    if(data?.provider!=='Tencent Cloud TMS'||!Number.isInteger(data.score)||data.score<0||data.score>100)throw new Error('未收到有效识别结果。');
-    return data.score;
-  }
   function checkedCatalog(result) {
     if(result?.site!==BRAND || !Array.isArray(result.categories) || !Number.isSafeInteger(result.time) ||
       result.time<=0 || result.time>Date.now()+300000)throw new Error('未能确认官网站点及栏目列表。');
@@ -943,6 +926,6 @@
       inspectContext();
     }};
   }
-  const api={mountDesk,BRAND,FAQ,sourceFor,seedTopics,channels,sourceURL,cleanText,editorialMessages,planPersona,createDatabase,fetchMaterial,htmlMaterial,docxMaterial,readSiteCatalog,channelRisks,tmsIdentify};
+  const api={mountDesk,BRAND,FAQ,sourceFor,seedTopics,channels,sourceURL,cleanText,editorialMessages,planPersona,createDatabase,fetchMaterial,htmlMaterial,docxMaterial,readSiteCatalog,channelRisks};
   if(typeof module!=='undefined' && module.exports)module.exports=api;else root.DebaoEditorial=api;
 })(globalThis);
