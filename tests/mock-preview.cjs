@@ -22,7 +22,8 @@ http.createServer((req, res) => {
 }).listen(port, host, () => console.log('Preview: ' + origin));
 
 http.createServer(async (req, res) => {
-  if (req.url !== '/v1/chat/completions' && req.url !== '/blocked/v1/chat/completions') return res.writeHead(404).end();
+  if (!['/v1/chat/completions', '/blocked/v1/chat/completions', '/primary/v1/chat/completions',
+    '/standby/v1/chat/completions'].includes(req.url)) return res.writeHead(404).end();
   if (req.url.startsWith('/blocked/')) return res.writeHead(403).end();
   res.setHeader('Access-Control-Allow-Origin', origin);
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -36,9 +37,22 @@ http.createServer(async (req, res) => {
   }
   let parsed;
   try { parsed = JSON.parse(body); } catch { return res.writeHead(400).end(); }
-  const { model, stream } = parsed;
+  const { model, stream, messages } = parsed;
+  const routes = {
+    '/primary/v1/chat/completions': ['mock-primary', 'mock-sse', true, 'max_tokens'],
+    '/standby/v1/chat/completions': ['mock-standby', 'mock-json', false, 'max_completion_tokens'],
+  };
+  const route = routes[req.url];
+  if (route && req.headers.authorization !== 'Bearer ' + route[0]) return res.writeHead(401).end();
+  if (route && (model !== route[1] || stream !== route[2] || !Number.isInteger(parsed[route[3]]))) return res.writeHead(400).end();
   if (model === 'mock-401' || model === 'mock-429') return res.writeHead(Number(model.slice(-3))).end();
-  const text = model === 'mock-empty' ? '' : '看月子中心时，建议先问清护理安排与套餐包含的服务。\n\n#广州得宝月子中心 #得宝月子中心南郊店 #番禺月子中心 #月子中心怎么选 #坐月子';
+  const prompt = messages?.find(m => m.role === 'system')?.content || '';
+  const link = prompt.match(/https:\/\/www\.debaoyuezi\.com\/index\.php\?[^\s]+/)?.[0] || 'https://www.debaoyuezi.com/';
+  const video = '宝宝晚上和谁睡？\n00:00 镜头：品牌讲解员。口播：看月子中心，先问宝宝夜间在哪里休息。字幕：先问照护安排。\n00:15 镜头：待拍空房或示意卡。口播：问清夜班人员、交接方式和通知流程。字幕：看记录，别拍客户资料。\n00:35 镜头：门店公开页面。口播：具体安排以门店确认及书面说明为准。字幕：预约时带上这三问。\n资料来源 ' + link;
+  const official = '宝宝晚上和谁睡？\n直接回答：到店请先确认可提供哪些照护方式、每种方式的交接安排，门店夜间实际安排待确认。\n核对清单：问清谁负责夜班、记录如何向家长反馈、出现需要处理的情况如何通知。\n下一步：预约时要求把所选照护方式及费用写入服务清单。\n资料来源 ' + link;
+  const text = model === 'mock-empty' ? '' : messages?.[0]?.role === 'user' ? '连接正常' :
+    prompt.includes('的短视频脚本内容编辑') ? video : prompt.includes('的官网问答内容编辑') ? official :
+    '看月子中心时，建议先问清护理安排与套餐包含的服务。\n\n#广州得宝月子中心 #得宝月子中心南郊店 #番禺月子中心 #月子中心怎么选 #坐月子';
   if (model === 'mock-json' || !stream) {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ choices: [{ message: { content: text }, finish_reason: 'stop' }] }));
