@@ -21,6 +21,11 @@
     idle: '正文接收中断太久。请检查网关缓冲或模型服务状态。',
     total: '已达到单次请求总时限。可缩短篇幅或使用较快的模型。',
     cancelled: '已停止等待生成。',
+    modelsConfig: '请先填写 API 地址和对应的密钥。已有配置在地址不变时可沿用密钥。',
+    modelsRoute: '服务商未开放标准模型列表，或当前地址无法推导列表接口。可手动填写模型 ID。',
+    modelsProtocol: '服务商返回了无法识别的模型列表。可手动填写模型 ID。',
+    modelsTimeout: '读取模型列表超时。可重试或手动填写模型 ID。',
+    modelsSize: '服务商返回的模型列表过大。请在服务商控制台查询并手动填写模型 ID。',
   };
 
   class ApiError extends Error {
@@ -51,11 +56,132 @@
     const key = String(config.key || '').trim();
     const model = String(config.model || '').trim();
     if (!endpoint || !key || !model) throw new ApiError('config');
+    const outputLimit = tokenLimit(config.outputLimit);
     return {
       endpoint: normalizeEndpoint(endpoint), key, model,
       stream: config.stream !== false,
       tokenField: config.tokenField === 'max_completion_tokens' ? 'max_completion_tokens' : 'max_tokens',
+      ...(outputLimit ? { outputLimit } : {}),
     };
+  }
+
+  function tokenLimit(value) {
+    return Number.isSafeInteger(value) && value > 0 && value <= 10000000 ? value : null;
+  }
+
+  function modelListEndpoint(endpoint) {
+    const url = new URL(normalizeEndpoint(String(endpoint || '')));
+    if (!/\/chat\/completions\/?$/.test(url.pathname)) throw new ApiError('modelsRoute');
+    url.pathname = url.pathname.replace(/\/chat\/completions\/?$/, '/models');
+    for (const key of [...url.searchParams.keys()]) {
+      if (key !== 'api-version') url.searchParams.delete(key);
+    }
+    return url.href;
+  }
+
+  function modelOptions(id, metadata = {}) {
+    const fields = [metadata.tokenField, metadata.token_field, metadata.capabilities?.token_field];
+    const params = Array.isArray(metadata.supported_parameters) ? metadata.supported_parameters : [];
+    const explicit = fields.find(x => x === 'max_tokens' || x === 'max_completion_tokens');
+    const hasMax = params.includes('max_tokens');
+    const hasCompletion = params.includes('max_completion_tokens');
+    const openAI = /^(?:openai\/)?(?:o[1-9](?:-|$)|gpt-5(?:[.-]|$))/i.test(id);
+    const tokenField = explicit || (hasMax !== hasCompletion
+      ? (hasCompletion ? 'max_completion_tokens' : 'max_tokens')
+      : (openAI ? 'max_completion_tokens' : 'max_tokens'));
+    const stream = [metadata.supports_streaming, metadata.capabilities?.streaming]
+      .find(x => typeof x === 'boolean');
+    const outputLimit = [metadata.max_output_tokens, metadata.max_completion_tokens,
+      metadata.top_provider?.max_completion_tokens, metadata.capabilities?.max_output_tokens]
+      .map(tokenLimit).find(Boolean) || null;
+    return { stream: stream !== false, tokenField, outputLimit,
+      basis: explicit || hasMax !== hasCompletion || typeof stream === 'boolean' || outputLimit ? 'provider' : openAI ? 'family' : 'default' };
+  }
+
+  function writingModel(id, metadata) {
+    const out = metadata.architecture?.output_modalities || metadata.output_modalities;
+    if (Array.isArray(out) && out.length && !out.some(x => String(x).toLowerCase() === 'text')) return false;
+    return !/(?:^|[\/_-])(?:embeddings?|rerank(?:er)?|moderation|dall-e|gpt-image|whisper|tts|transcribe|realtime|text-to-speech|text-to-image)(?:[\/_-]|$)/i.test(id);
+  }
+
+  async function boundedJson(response, maxBytes, sizeError = 'modelsSize') {
+    if (!response.body) throw new ApiError('modelsProtocol');
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let bytes = 0;
+    let body = '';
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        if (bytes > maxBytes) throw new ApiError(sizeError);
+        body += decoder.decode(value, { stream: true });
+      }
+      try { return JSON.parse(body + decoder.decode()); } catch { throw new ApiError('modelsProtocol'); }
+    } finally {
+      reader.cancel().catch(() => {});
+      reader.releaseLock();
+    }
+  }
+
+  async function listModels(config, { signal, timeout = 12000, fetchImpl = fetch } = {}) {
+    const key = String(config.key || '').trim();
+    if (!key || !String(config.endpoint || '').trim()) throw new ApiError('modelsConfig');
+    const url = modelListEndpoint(config.endpoint);
+    if (signal?.aborted) throw new ApiError('cancelled');
+    const control = new AbortController();
+    let expired = false;
+    const cancel = () => control.abort();
+    signal?.addEventListener('abort', cancel, { once: true });
+    const timer = setTimeout(() => { expired = true; cancel(); }, timeout);
+    try {
+      const response = await fetchImpl(url, {
+        method: 'GET', credentials: 'omit', redirect: 'error', cache: 'no-store', signal: control.signal,
+        headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' },
+      });
+      if (!response.ok) {
+        response.body?.cancel().catch(() => {});
+        if ([404, 405, 501].includes(response.status)) throw new ApiError('modelsRoute', response.status);
+        throw httpError(response.status);
+      }
+      const payload = await boundedJson(response, 4 * 1024 * 1024);
+      if (control.signal.aborted) throw new ApiError('cancelled');
+      const entries = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload?.models)
+        ? payload.models : Array.isArray(payload) ? payload : null;
+      if (!entries || payload?.error) throw new ApiError('modelsProtocol');
+      const seen = new Set();
+      const models = [];
+      let excluded = 0;
+      for (const entry of entries) {
+        const raw = typeof entry === 'string' ? entry : entry?.id;
+        if (typeof raw !== 'string' || /[\x00-\x1f\x7f]/.test(raw)) continue;
+        const id = raw.trim();
+        if (!id || id.length > 512 || seen.has(id)) continue;
+        seen.add(id);
+        const metadata = typeof entry === 'object' && entry ? entry : {};
+        if (!writingModel(id, metadata)) { excluded++; continue; }
+        models.push({ id, ...modelOptions(id, metadata) });
+      }
+      return { models, excluded };
+    } catch (error) {
+      if (expired) throw new ApiError('modelsTimeout');
+      if (signal?.aborted) throw new ApiError('cancelled');
+      throw error instanceof ApiError ? error : new ApiError('network');
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
+    }
+  }
+
+  async function rejectedSetting(response, config) {
+    if (![400, 422].includes(response.status) || !/json/i.test(response.headers.get('content-type') || '')) return null;
+    try {
+      const { error } = await boundedJson(response, 16384);
+      if (error?.code === 'unsupported_parameter' && error.param === config.tokenField) return 'tokenField';
+      if (['unsupported_parameter', 'unsupported_value'].includes(error?.code) && error.param === 'stream' && config.stream) return 'stream';
+    } catch { /* Keep the original sanitized HTTP error. */ }
+    return null;
   }
 
   function httpError(status) {
@@ -116,7 +242,7 @@
     };
   }
 
-  async function request(rawConfig, { messages: prompt, maxTokens, signal, onStatus, onChunk, timeouts, fetchImpl = fetch } = {}) {
+  async function request(rawConfig, { messages: prompt, maxTokens, signal, onStatus, onChunk, timeouts, detectCompatibility = false, fetchImpl = fetch } = {}) {
     const config = validateConfig(rawConfig);
     const limits = { headers: 45000, first: 60000, idle: 25000, total: 180000, ...timeouts };
     const control = new AbortController();
@@ -183,13 +309,16 @@
           'Accept': config.stream ? 'text/event-stream, application/json' : 'application/json',
         },
         body: JSON.stringify({
-          model: config.model, messages: prompt, stream: config.stream, [config.tokenField]: maxTokens,
+          model: config.model, messages: prompt, stream: config.stream,
+          [config.tokenField]: config.outputLimit ? Math.min(maxTokens, config.outputLimit) : maxTokens,
         }),
       });
       headersMs = Date.now() - started;
       if (!response.ok) {
+        const failure = httpError(response.status);
+        if (detectCompatibility) failure.setting = await rejectedSetting(response, config);
         response.body?.cancel().catch(() => {});
-        throw httpError(response.status);
+        throw failure;
       }
       stage('first');
       onStatus?.('waiting', metrics());
@@ -247,7 +376,7 @@
     }
   }
 
-  const api = { ApiError, normalizeEndpoint, validateConfig, request };
+  const api = { ApiError, normalizeEndpoint, validateConfig, modelListEndpoint, listModels, modelOptions, request };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DebaoApi = api;
 })(globalThis);
