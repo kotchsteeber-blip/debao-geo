@@ -70,25 +70,15 @@ Remove-Item Env:DEBAO_CMS_KEY
 
 点「保存本地草稿」可把当前结果留在这台浏览器。只保存一个草稿，下一次保存会覆盖它。草稿不包含 API Key、模型配置或提示词，所以重新打开后可恢复、查看和复制，不会自动发送任何模型请求。
 
-## 腾讯云 AI 生成识别
+## 免费 AI 文风检测
 
-在原创单篇、批量或二创结果点击「AI 与渠道预审」。预审在浏览器内按渠道提示绝对化宣传、医疗承诺、站外导流、诱导分享、隐私和信源等待核事项。它无法判断平台是否会通过。
+在原创单篇、批量或二创结果点击「AI 与渠道预审」，再点「开始免费检测」。结果按篇显示。预审按渠道提示绝对化宣传、医疗承诺、站外导流、诱导分享、隐私和信源等待核事项。检测全程在当前浏览器运行，无需账号、API Key、配对码或本机服务，不消耗写作 API 额度，不上传文稿。
 
-AI 识别用腾讯云文本内容安全 [AI 生成识别](https://cloud.tencent.com/document/product/1124/118694) 和 [TextModeration API](https://cloud.tencent.com/document/api/1124/51860) 的 `TEXT_AIGC`。展示的是腾讯云对送检文本的分数。它无法判断正文中 AI 生成部分的比例。建议每篇提交 350–2,000 字。单篇可以编辑送检样本，篇幅过短的结果会标注。
+分数是文本的文风参考。它无法证明作者身份、测出 AI 写作比例或预测渠道过审。模型需要至少 120 个汉字。清单、使用固定格式的人工稿、混合编辑稿和短稿均可能被误判。
 
-生产接入使用 [腾讯云官方 Node.js SDK](https://github.com/TencentCloud/tencentcloud-sdk-nodejs)。需要先在腾讯云开通 AI 生成识别，取该检测应用的 BizType，并使用仅有该服务所需权限的凭据。以下 PowerShell 仅在本机运行凭据和 SDK。
+方案参考 [Hello-SimpleAI 的 HC3](https://github.com/Hello-SimpleAI/chatgpt-comparison-detection)。工坊自行实现并训练轻量分类器，仅发布脚本和权重。训练使用 [HC3-Chinese](https://huggingface.co/datasets/Hello-SimpleAI/HC3-Chinese) 的 [固定版本](https://huggingface.co/datasets/Hello-SimpleAI/HC3-Chinese/tree/09a687b8dc164b89e7df95abf15df3b216bc31c2)，数据集许可 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。拟合权重以同一许可提供。没有包含原始训练问答，未使用客户稿件。训练脚本 `tests/fit-local-audit.cjs` 可用该版本的 `all.jsonl` 复现。
 
-```powershell
-npm install --no-save --package-lock=false tencentcloud-sdk-nodejs-tms@4.1.339
-$env:TENCENTCLOUD_SECRET_ID = Read-Host "腾讯云 SecretId"
-$env:TENCENTCLOUD_SECRET_KEY = Read-Host "腾讯云 SecretKey" -MaskInput
-$env:DEBAO_TMS_BIZ_TYPE = Read-Host "AI 生成识别 BizType"
-node tms-bridge.cjs
-```
-
-使用终端生成的本机配对码。只有点击「发送检测」才会把选择的文稿提交腾讯云，可能按篇计费。密钥不进入网页、仓库或写作备份。端口为本机 8798，与官网连接独立。
-
-开源方向可参考 [LLM-Detector](https://github.com/JichengTech/LLM-Detector) 的中文研究，以及 [Fast-DetectGPT](https://github.com/baoguangsheng/fast-detect-gpt) 的检测方法。直接替换为开源方案前，应先使用母婴行业的人工、机器和混合编辑样稿评估中文误判率。
+以中文问答题目分组留出测试，训练 6,940 条、测试 1,716 条。在分数 50 的测试阈值下，平衡准确率为 89.7%。样本主要是较早的中文问答。该数值无法代表当前模型、月子中心营销稿或各平台审核效果。评估过 [Fast-DetectGPT](https://github.com/baoguangsheng/fast-detect-gpt)，其公开方案需要语言模型推理。本站采用较小的浏览器方案，避免额外算力服务和大模型下载。
 
 ## 本地验证
 
