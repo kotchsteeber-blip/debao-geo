@@ -113,14 +113,19 @@ function createCmsClient(key,fetcher=fetch) {
   };
 }
 
-function createBridge({token,call,fetcher=fetch,origins=ORIGINS}) {
+function createBridge({token,call,readCatalog=call,fetcher=fetch,origins=ORIGINS}) {
   const receipts=new Map();
   let materialReads=0;
+  let readingCatalog;
   async function getCatalog() {
-    const site=await call('cms_site_info');
-    if(site.web_basehost?.replace(/\/$/,'')!==SITE)throw new Error('官网站点身份不匹配。');
-    const records=await call('cms_arctype_list');
-    return {site:SITE,name:site.web_name,categories:articleCategories(records),time:Date.now()};
+    if(!readCatalog)throw new Error('本机助手未开启官网栏目读取。');
+    if(!readingCatalog)readingCatalog=(async()=>{
+      const site=await readCatalog('cms_site_info');
+      if(site.web_basehost?.replace(/\/$/,'')!==SITE)throw new Error('官网站点身份不匹配。');
+      const records=await readCatalog('cms_arctype_list');
+      return {site:SITE,name:site.web_name,categories:articleCategories(records),time:Date.now()};
+    })().finally(()=>{readingCatalog=null;});
+    return readingCatalog;
   }
   async function inspect(value) {
     const url=new URL(value||SITE+'/');
@@ -170,11 +175,19 @@ function createBridge({token,call,fetcher=fetch,origins=ORIGINS}) {
     // Only the site UI and authorized local tooling can use the pairing token. Origin is an extra check.
     if(origin){
       res.setHeader('Access-Control-Allow-Origin',origin);
-      res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS');
+      res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers','Content-Type, Authorization');
       if(req.headers['access-control-request-private-network']==='true')res.setHeader('Access-Control-Allow-Private-Network','true');
     }
     if(req.method==='OPTIONS'){res.writeHead(origin?204:403);return res.end();}
+    if(req.method==='GET'&&req.url==='/public-catalog'){
+      if(!origin)return send(403,{error:'请从得宝工坊读取官网栏目。'});
+      if(!readCatalog)return send(503,{error:'本机助手未开启官网栏目读取。'});
+      try{
+        const {site,categories,time}=await getCatalog();
+        return send(200,{site,categories,time});
+      }catch{return send(502,{error:'未能读取官网最新栏目。'});}
+    }
     if(req.method==='POST'&&req.url==='/material'){
       if(!origin || !/^application\/json\b/i.test(req.headers['content-type']||''))return send(403,{error:'请从得宝工坊读取公开素材。'});
       if(materialReads>=4)return send(429,{error:'素材读取任务较多，请稍后重试。'});
@@ -196,14 +209,18 @@ function createBridge({token,call,fetcher=fetch,origins=ORIGINS}) {
 if(require.main===module){
   const key=process.env.DEBAO_CMS_KEY;
   const materialOnly=process.argv.includes('--material-only');
-  if(!key&&!materialOnly){console.error('读取素材可运行 node cms-bridge.cjs --material-only。使用官网送审时请在当前进程提供 DEBAO_CMS_KEY。');process.exitCode=1;}
+  const catalogOnly=process.argv.includes('--catalog-only');
+  if(!key&&!materialOnly){console.error('读取素材可运行 node cms-bridge.cjs --material-only。读取官网栏目或送审时请在当前进程提供 DEBAO_CMS_KEY。');process.exitCode=1;}
   else {
-    const token=materialOnly?'':process.env.DEBAO_BRIDGE_TOKEN||randomBytes(18).toString('base64url');
+    const readOnly=materialOnly||catalogOnly;
+    const token=readOnly?'':process.env.DEBAO_BRIDGE_TOKEN||randomBytes(18).toString('base64url');
     const port=Number(process.env.DEBAO_BRIDGE_PORT||8794);
     const origins=new Set(ORIGINS);
     if(process.env.DEBAO_PREVIEW_ORIGIN && /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.DEBAO_PREVIEW_ORIGIN))origins.add(process.env.DEBAO_PREVIEW_ORIGIN);
-    const server=createBridge({token,call:materialOnly?null:createCmsClient(key),origins});
+    const client=materialOnly?null:createCmsClient(key);
+    const server=createBridge({token,call:readOnly?null:client,readCatalog:client,origins});
     server.listen(port,'127.0.0.1',()=>console.log(materialOnly?'得宝素材读取助手已启动。\n地址：http://127.0.0.1:'+port:
+      catalogOnly?'得宝栏目和素材读取助手已启动。\n地址：http://127.0.0.1:'+port:
       '得宝官网连接及素材读取已开启。配对码：'+token+'\n地址：http://127.0.0.1:'+port));
   }
 }
