@@ -39,6 +39,31 @@ h1,h2,h3,h4,p{margin:0}a{color:var(--pine)}.skip-link{position:fixed;top:8px;lef
 @media(min-width:721px){.api-profile-current{display:none}}
 .api-profile-current{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12px;margin-bottom:8px}
 @media(max-width:720px){.api-switch{display:none}}
+/* Editorial workspace */
+:root{--paper:#f5f2eb;--card:#fffdf8;--pine:#163e34;--copper:#8b4b30;--line:#ded9cc;--display:"Songti SC","STSong","SimSun","Noto Serif CJK SC",Georgia,serif}
+body{font-family:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-size:15px}
+.topbar{min-height:62px}.brand{font-size:15px}.intro{background:#163e34;padding:27px 30px;margin-bottom:12px}.intro h1,.panel-header h2,.editor-head h2{font-family:var(--display)}
+.studio-nav{display:flex;align-items:center;gap:7px;margin:12px 0 20px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:thin}
+.studio-nav button{background:transparent;color:var(--muted);border:0;border-bottom:3px solid transparent;min-height:45px;padding:8px 14px;white-space:nowrap;font-weight:650;font-size:14px}
+.studio-nav button[aria-pressed=true]{color:var(--pine);background:#e8eee6;border-radius:8px 8px 0 0;border-bottom-color:var(--pine)}
+.panel-header h2{font-size:23px}.section-head h3,.field-head>span,.form-group>label{font-size:14px}.persona-info .name{font-size:13px}.persona-info .tagline{font-size:12px}.result-area{font-size:16px}
+.btn,.studio-nav button,.chip,.style-btn{transition:background-color .15s,border-color .15s,color .15s}.btn-primary,.btn-gold{box-shadow:0 2px 6px #163e3423}
+.require,.optional{display:inline-flex;font-size:11px;font-weight:650;line-height:1.55;border-radius:5px;padding:0 5px;margin-left:5px;vertical-align:1px}
+.require{background:#f2e3d6;color:#783c23}.optional{background:#eceae2;color:#56635b}
+.shuffle-tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.shuffle-mode{color:var(--muted);font-size:12px}.shuffle-mode input{accent-color:var(--pine);vertical-align:-2px}
+.editor-area{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+.editor-head{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:22px 24px;border-bottom:1px solid var(--line)}
+.editor-head h2{color:var(--pine);font-size:26px;line-height:1.2}.editor-head p{margin-top:5px;color:var(--muted);font-size:13px}.editor-label{font:700 11px Georgia,serif;letter-spacing:.13em;color:var(--copper);margin-bottom:6px}
+.editor-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:0}.editor-grid>section{min-width:0;padding:19px 24px}.editor-grid>section+section{border-left:1px solid var(--line);background:#faf8f0}
+.editor-grid h3{font-size:16px;color:var(--pine);margin-bottom:10px}.editor-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.editor-fields .form-group{margin-bottom:0}
+.editor-area textarea{line-height:1.55}.editor-area textarea.editor-copy{min-height:235px;resize:vertical}.editor-area label{font-weight:650}.editor-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}.editor-actions .btn{min-height:38px}
+.editor-status{color:var(--pine);min-height:1.25em;font-size:13px;overflow-wrap:anywhere;margin-top:8px}.editor-preview{max-height:430px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+.editor-panes{padding:18px 24px}.topic-table-wrap{overflow:auto;max-height:490px;border:1px solid var(--line);border-radius:10px}.topic-table{border-collapse:collapse;font-size:13px;width:100%;text-align:left}.topic-table th,.topic-table td{padding:10px;vertical-align:top;border-bottom:1px solid var(--line);min-width:115px}.topic-table th{background:#e7eee6;color:var(--pine);position:sticky;top:0}.topic-table td:first-child{min-width:170px}.topic-table td:last-child{min-width:150px}.topic-table tbody tr:nth-child(even){background:#faf8f1}.topic-table td .btn{margin-bottom:4px}
+.topic-edit{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:14px;background:#faf8f1}.topic-edit summary{font-weight:700;color:var(--pine);cursor:pointer}.topic-edit textarea{min-height:58px}.topic-edit .editor-fields{margin-top:12px}
+.editor-records{display:grid;gap:8px;margin-top:10px}.editor-record{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;min-width:0}.editor-record>span{overflow-wrap:anywhere}.editor-record .editor-actions{margin-top:0;flex:none}
+@media(max-width:760px){.intro{padding:20px}.studio-nav button{padding-inline:10px;font-size:13px}.editor-grid{grid-template-columns:minmax(0,1fr)}.editor-grid>section{padding:14px}.editor-grid>section+section{border-left:0;border-top:1px solid var(--line)}.editor-panes,.editor-head{padding:14px}.editor-area textarea.editor-copy{min-height:160px}.editor-fields{gap:7px}}
+@media(max-width:390px){.editor-fields{grid-template-columns:minmax(0,1fr)}.editor-record{align-items:flex-start;flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){.btn,.studio-nav button,.chip,.style-btn{transition:none}}
 </style>
 </head>
 <body>
@@ -68,6 +93,7 @@ h1,h2,h3,h4,p{margin:0}a{color:var(--pine)}.skip-link{position:fixed;top:8px;lef
           <button type="button" onclick="openModal('personaModal')">角色管理</button>
           <button type="button" onclick="openModal('sellingPointModal')">卖点管理</button>
           <button type="button" onclick="openModal('promptModal')">门店提示词</button>
+          <button type="button" onclick="showStudioPane('library')">题库与文稿</button>
           <button type="button" id="versionBtn" onclick="openModal('versionModal')">备份与版本</button>
         </div>
       </details>
@@ -96,7 +122,13 @@ h1,h2,h3,h4,p{margin:0}a{color:var(--pine)}.skip-link{position:fixed;top:8px;lef
       </div>
     </div>
   </section>
-  <div class="workspace">
+  <nav class="studio-nav" aria-label="工作区">
+    <button type="button" data-studio-pane="original" aria-pressed="true" onclick="showStudioPane('original')">原创写作</button>
+    <button type="button" data-studio-pane="rewrite" aria-pressed="false" onclick="showStudioPane('rewrite')">素材二创</button>
+    <button type="button" data-studio-pane="inspect" aria-pressed="false" onclick="showStudioPane('inspect')">选题巡检</button>
+    <button type="button" data-studio-pane="library" aria-pressed="false" onclick="showStudioPane('library')">资料库</button>
+  </nav>
+  <div class="workspace" id="studio-original">
     <section class="panel" id="configure" aria-labelledby="configTitle">
       <header class="panel-header"><div class="panel-title"><span class="panel-index">01</span><div><h2 id="configTitle">写作配置</h2><p>选择内容类型、场景和平台</p></div></div></header>
       <div class="panel-body">
@@ -107,8 +139,8 @@ h1,h2,h3,h4,p{margin:0}a{color:var(--pine)}.skip-link{position:fixed;top:8px;lef
         </div>
         <div class="tab-content active" id="tab-single">
           <div class="section-head">
-            <h3><span class="section-kicker">A</span>选择角色</h3>
-            <div class="tool-row"><button class="btn btn-xs btn-quiet" onclick="randomPersona()">随机选择</button><button class="btn btn-xs btn-quiet" onclick="openModal('personaModal')">管理角色</button></div>
+            <h3><span class="section-kicker">A</span>选择角色<span class="require">普通写作必填</span></h3>
+            <div class="shuffle-tools"><label class="shuffle-mode"><input type="checkbox" id="shuffleFollow" checked> 随机时联动配置</label><button class="btn btn-xs btn-outline" onclick="randomPersona()">随机选择</button><button class="btn btn-xs btn-quiet" onclick="openModal('personaModal')">管理角色</button></div>
           </div>
           <div class="persona-list" id="personaList" role="group" aria-label="可选角色"></div>
           <div class="tool-row persona-more">
@@ -130,12 +162,12 @@ h1,h2,h3,h4,p{margin:0}a{color:var(--pine)}.skip-link{position:fixed;top:8px;lef
           <div class="form-divider"></div>
           <div class="section-head"><h3><span class="section-kicker">B</span>配置文章</h3></div>
           <div class="form-group">
-            <div class="field-head"><span id="sceneLabel">写作场景</span><button type="button" class="btn btn-xs btn-quiet" onclick="openModal('sceneModal')">编辑场景</button></div>
+            <div class="field-head"><span id="sceneLabel">写作场景<span class="require">普通写作必填</span></span><button type="button" class="btn btn-xs btn-quiet" onclick="openModal('sceneModal')">编辑场景</button></div>
             <div class="chip-group" id="sceneChips" role="group" aria-labelledby="sceneLabel"></div>
           </div>
           <div class="form-group"><label id="styleLabel">发布平台</label><div class="style-selector" id="styleSelector" role="group" aria-labelledby="styleLabel"></div></div>
           <div class="form-group"><label id="lengthLabel">篇幅</label><div class="chip-group" id="lengthChips" role="group" aria-labelledby="lengthLabel"></div></div>
-          <div class="form-group"><label id="sellingLabel">重点卖点 <span class="field-note">最多 3 个</span></label><div class="chip-group" id="sellingPointChips" role="group" aria-labelledby="sellingLabel"></div></div>
+          <div class="form-group"><label id="sellingLabel">重点卖点<span class="optional">选填</span> <span class="field-note">最多 3 个</span></label><div class="chip-group" id="sellingPointChips" role="group" aria-labelledby="sellingLabel"></div></div>
         </div>
         <div class="tab-content" id="tab-batch">
           <p class="field-note" style="margin-bottom:12px">每篇按当前门店轮换角色、场景和目的。完成后可逐篇审阅或重试。</p>
@@ -221,6 +253,9 @@ h1,h2,h3,h4,p{margin:0}a{color:var(--pine)}.skip-link{position:fixed;top:8px;lef
       </div>
     </section>
   </div>
+  <div id="studio-rewrite" hidden></div>
+  <div id="studio-inspect" hidden></div>
+  <div id="studio-library" hidden></div>
   <footer class="studio-footer"><span>得宝内容工坊 · 门店运营</span><span>正文发布前请人工核实门店信息</span></footer>
 </main>
 
@@ -496,6 +531,7 @@ h1,h2,h3,h4,p{margin:0}a{color:var(--pine)}.skip-link{position:fixed;top:8px;lef
 <div class="toast" id="toast"></div>
 
 <script src="./api-client.js"></script>
+<script src="./editorial.js"></script>
 <script>
 // ===== 通用角色库（跨门店复用） =====
 function buildCommonPersonas(storeId) {
@@ -824,7 +860,7 @@ const GEO_FORMATS = [
   { id: 'video', platform: '短视频脚本', label: '短视频脚本', tone: '真实探店或品牌讲解', titleLen: 22, wordRange: '30-60秒',
     guidance: '依次输出片名和3–5段时间码，合计30–60秒。每段各写镜头、口播、字幕，区分已拍和待拍。末尾写资料来源、预约或核验动作。未获授权不露脸，不拍婴儿、客户资料或护理记录。无需话题标签。' },
 ];
-const APP_VERSION = 'v4.1';
+const APP_VERSION = 'v4.2';
 const DATA_VERSION = 3; // 数据结构版本，升级时增加
 
 let currentStore = 'nanjiao';
@@ -852,6 +888,7 @@ let apiProfiles = [];
 let activeApiId = '';
 let editingApiId = '';
 let apiProbe = null;
+let editorialDesk = null;
 // 竞品状态
 let selectedCompetitors = [];
 let compareMode = 'horizontal';
@@ -879,6 +916,7 @@ function init() {
       pickedKnowledgeIds = [];
       personaExpanded = false;
       renderAll();
+      editorialDesk?.storeChanged();
     });
   });
   document.getElementById('personaSearch').addEventListener('input', event => {
@@ -993,6 +1031,13 @@ function saveToStorage() {
   });
   localStorage.setItem('geoworkshop_selling_points', JSON.stringify(savedSellingPoints));
   localStorage.setItem('geoworkshop_data_version', DATA_VERSION.toString());
+  persistWritingSnapshot();
+}
+
+function persistWritingSnapshot() {
+  const updated = Math.max(Date.now(), Number(localStorage.getItem('geoworkshop_writing_saved') || 0) + 1);
+  localStorage.setItem('geoworkshop_writing_saved', updated);
+  editorialDesk?.saveWriting(getWritingSnapshot(), updated);
 }
 
 // ===== 版本管理功能 =====
@@ -1001,8 +1046,7 @@ function openVersionModal() {
   document.getElementById('versionDataLabel').textContent = 'v' + DATA_VERSION;
 }
 
-// 导出配置
-function exportConfig() {
+function getWritingSnapshot() {
   const config = {
     appVersion: APP_VERSION,
     dataVersion: DATA_VERSION,
@@ -1028,7 +1072,12 @@ function exportConfig() {
     };
   });
 
-  const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' });
+  return config;
+}
+
+// 导出配置
+function exportConfig() {
+  const blob = new Blob([JSON.stringify(getWritingSnapshot(), null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -1036,6 +1085,25 @@ function exportConfig() {
   a.click();
   URL.revokeObjectURL(url);
   showToast('✅ 配置已导出');
+}
+
+function applyWritingSnapshot(config) {
+  if (!config?.stores || typeof config.stores !== 'object') throw new Error('无效的写作配置');
+  if ([5, 10, 15].includes(Number(config.batchCount))) selectedBatchCount = Number(config.batchCount);
+  const arrays = ['personas','sellingPoints','locationVariants','competitors','knowledge','scenes','purposes','forbiddenWords','mandatoryTags','optionalTags'];
+  for (const sid of Object.keys(STORES)) {
+    const saved = config.stores[sid];
+    if (!saved || typeof saved !== 'object') continue;
+    for (const key of arrays) if (Array.isArray(saved[key])) STORES[sid][key] = saved[key];
+    if (typeof saved.promptTemplate === 'string' || saved.promptTemplate === null) STORES[sid].promptTemplate = saved.promptTemplate;
+  }
+  selectedPersona = selectedScene = selectedPurpose = null;
+  selectedSellingPoints = [];
+  selectedCompetitors = [];
+  pickedKnowledgeIds = [];
+  saveToStorage();
+  saveScenePurposeToStorage();
+  renderAll();
 }
 
 // 导入配置
@@ -1053,34 +1121,7 @@ function importConfig() {
       if (!config.stores) throw new Error('无效的配置文件格式');
 
       if (!confirm('导入将覆盖写作配置，当前 API 配置会保留。确定继续吗？')) return;
-      if ([5, 10, 15].includes(Number(config.batchCount))) selectedBatchCount = Number(config.batchCount);
-
-      // 恢复各门店数据
-      Object.keys(config.stores).forEach(sid => {
-        if (STORES[sid]) {
-          const cs = config.stores[sid];
-          if (cs.personas) STORES[sid].personas = cs.personas;
-          if (cs.sellingPoints) STORES[sid].sellingPoints = cs.sellingPoints;
-          if (cs.locationVariants) STORES[sid].locationVariants = cs.locationVariants;
-          if (cs.competitors) STORES[sid].competitors = cs.competitors;
-          if (cs.knowledge) STORES[sid].knowledge = cs.knowledge;
-          if (cs.scenes) STORES[sid].scenes = cs.scenes;
-          if (cs.purposes) STORES[sid].purposes = cs.purposes;
-          if (cs.promptTemplate !== undefined) STORES[sid].promptTemplate = cs.promptTemplate;
-          if (cs.forbiddenWords) STORES[sid].forbiddenWords = cs.forbiddenWords;
-          if (cs.mandatoryTags) STORES[sid].mandatoryTags = cs.mandatoryTags;
-          if (cs.optionalTags) STORES[sid].optionalTags = cs.optionalTags;
-        }
-      });
-
-      selectedPersona = selectedScene = selectedPurpose = null;
-      selectedSellingPoints = [];
-      selectedCompetitors = [];
-      pickedKnowledgeIds = [];
-      saveToStorage();
-      saveScenePurposeToStorage();
-      renderApiState();
-      renderAll();
+      applyWritingSnapshot(config);
       showToast('✅ 配置导入成功');
       closeModal('versionModal');
     } catch (err) {
@@ -1572,6 +1613,7 @@ function saveScenePurposeToStorage() {
     saved[sid] = { scenes: STORES[sid].scenes, purposes: STORES[sid].purposes };
   });
   localStorage.setItem('geoworkshop_scenes_purposes', JSON.stringify(saved));
+  persistWritingSnapshot();
 }
 function selectLength(id) { selectedLength = id; renderLengthChips(); }
 function selectLengthByIndex(index) { selectLength(STORES[currentStore].lengths[index].id); }
@@ -1586,6 +1628,7 @@ function selectStyleByIndex(index) { selectStyle(STORES[currentStore].styles[ind
 function selectBatchCount(n) {
   selectedBatchCount = n;
   localStorage.setItem('geoworkshop_batchCount', n);
+  persistWritingSnapshot();
   renderBatchCountChips();
 }
 function toggleSellingPointByIndex(index) { toggleSellingPoint(STORES[currentStore].sellingPoints[index].id); }
@@ -1599,7 +1642,20 @@ function toggleSellingPoint(id) {
 function randomPersona() {
   const indices = visiblePersonaIndices();
   if (indices.length === 0) { showToast('当前筛选下没有可选择的角色'); return; }
-  selectPersona(indices[Math.floor(Math.random() * indices.length)]);
+  const index = indices[Math.floor(Math.random() * indices.length)];
+  selectPersona(index);
+  if (!document.getElementById('shuffleFollow').checked || typeof DebaoEditorial === 'undefined') return;
+  const store = STORES[currentStore];
+  const plan = DebaoEditorial.planPersona(store.personas[index], store, selectedStyle);
+  selectedScene = plan.scene;
+  selectedPurpose = plan.purpose;
+  selectedLength = plan.length;
+  selectedSellingPoints = plan.sellingPoints;
+  renderSceneChips();
+  renderPurposeChips();
+  renderLengthChips();
+  renderSellingPointChips();
+  showToast('已搭配场景、篇幅、卖点和写作目的，可分别调整');
 }
 
 // ===== 提示词构建 =====
@@ -1969,7 +2025,10 @@ async function testApiConnection() {
 }
 
 function beginGeneration(mode, context) {
-  if (activeGeneration) return null;
+  if (activeGeneration || editorialDesk?.busy()) {
+    showToast('请等当前写作或巡检结束，再开始新的生成。');
+    return null;
+  }
   let config;
   try { config = getApiSettings(); } catch (error) {
     openModal('apiModal');
@@ -2849,6 +2908,14 @@ function closeModal(id) {
   document.getElementById(id).classList.remove('show');
 }
 
+function showStudioPane(pane) {
+  if (!['original','rewrite','inspect','library'].includes(pane)) return;
+  document.querySelectorAll('[data-studio-pane]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.studioPane === pane)));
+  ['original','rewrite','inspect','library'].forEach(id => { document.getElementById('studio-' + id).hidden = id !== pane; });
+  document.getElementById('toolMenu').open = false;
+  editorialDesk?.show(pane);
+}
+
 // ===== Toast =====
 function showToast(msg) {
   const toast = document.getElementById('toast');
@@ -2858,6 +2925,15 @@ function showToast(msg) {
 
 // ===== 启动 =====
 init();
+if (typeof DebaoEditorial !== 'undefined' && DebaoEditorial.mountDesk) {
+  editorialDesk = DebaoEditorial.mountDesk({
+    getApiSettings, toast:showToast, openModal, showPane:showStudioPane,
+    isGenerating:()=>Boolean(activeGeneration),
+    getStore:()=>({id:currentStore,name:STORES[currentStore].fullName,template:STORES[currentStore].promptTemplate,forbidden:STORES[currentStore].forbiddenWords}),
+    snapshot:getWritingSnapshot, restoreWriting:applyWritingSnapshot,
+    revision:()=>Number(localStorage.getItem('geoworkshop_writing_saved') || 0),
+  });
+}
 </script>
 </body>
 </html>
