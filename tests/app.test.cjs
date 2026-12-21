@@ -28,6 +28,7 @@ function loadApp(fetchImpl, initialStorage = {}) {
         contains: c => classes.has(c),
       },
       replaceChildren(...children) { this.children = children; },
+      append(...children) { this.children = [...(this.children || []), ...children]; },
     };
     elements.set(id, node);
     return node;
@@ -39,8 +40,9 @@ function loadApp(fetchImpl, initialStorage = {}) {
     },
     localStorage: {
       getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, String(value)),
+      removeItem: key => storage.delete(key),
     },
-    setTimeout: () => 0, AbortController, Blob,
+    setTimeout: () => 0, AbortController, Blob, confirm: () => true,
     URL: { createObjectURL(blob) { download = blob; return 'blob:test'; }, revokeObjectURL() {} },
     requestAnimationFrame(fn) { thunks.set(++frame, fn); return frame; },
     cancelAnimationFrame(id) { thunks.delete(id); },
@@ -51,7 +53,7 @@ function loadApp(fetchImpl, initialStorage = {}) {
   element('apiEndpoint').value = 'https://example.test/v1';
   element('apiKey').value = 'fake-only';
   element('apiModel').value = 'mock-model';
-  return { run, element, thunks, download: () => download };
+  return { run, element, thunks, storage, download: () => download };
 }
 
 const article = text => Response.json({ choices: [{ message: { content: text }, finish_reason: 'stop' }] });
@@ -150,4 +152,40 @@ test('startup recovers from damaged saved JSON and exports without API key', asy
   assert.equal(backup.api.key, undefined);
   assert.equal(backup.api.model, 'mock-model');
   assert.ok(Array.isArray(backup.stores.nanjiao.competitors));
+});
+
+test('batch entries retain their status, and retry sends only the chosen original prompt', async () => {
+  const prompts = [];
+  const ui = loadApp(async (url, { body }) => {
+    prompts.push(JSON.parse(body).messages[0].content);
+    return article(prompts.length === 2 ? '' : '正文 ' + prompts.length);
+  });
+  await ui.run('generateBatch()');
+  assert.equal(prompts.length, 5);
+  assert.equal(ui.run('lastBatchReview.tasks[1].status'), 'failed');
+  assert.match(ui.element('batchReview').children[1].children[0].textContent, /第 2 篇.*失败/);
+  ui.run("currentStore='debao'; selectedLength='long'");
+  await ui.run('retryBatchArticle(1)');
+  assert.equal(prompts.length, 6);
+  assert.equal(prompts[5], prompts[1]);
+  assert.equal(ui.run('lastBatchReview.tasks[1].status'), 'done');
+  assert.match(ui.element('resultArea').textContent, /正文 1[\s\S]+正文 6[\s\S]+正文 5/);
+});
+
+test('local draft restores articles and statuses without credentials or prompts', async () => {
+  const ui = loadApp(async () => article('可恢复的文章'));
+  await ui.run('generateBatch()');
+  ui.run('saveDraft()');
+  const json = ui.storage.get('geoworkshop_article_draft');
+  const draft = JSON.parse(json);
+  assert.equal(draft.entries.length, 5);
+  assert.doesNotMatch(json, /fake-only|mock-model|example\.test|"prompt":/);
+  const reopened = loadApp(async () => article('never used'), { geoworkshop_article_draft: json });
+  reopened.run('restoreDraft()');
+  assert.match(reopened.element('resultArea').textContent, /可恢复的文章/);
+  assert.equal(reopened.element('batchReview').children.length, 5);
+  assert.equal(reopened.run('lastBatchReview.tasks[0].prompt'), undefined);
+  reopened.run('deleteDraft()');
+  assert.equal(reopened.storage.has('geoworkshop_article_draft'), false);
+  assert.match(reopened.element('resultArea').textContent, /可恢复的文章/);
 });
