@@ -66,6 +66,7 @@ function loadApp(fetchImpl, initialStorage = {}) {
 
 const article = (text, finish_reason='stop') => Response.json({ choices: [{ message: { content: text }, finish_reason }] });
 const complete = (text='参考正文', size=540) => '标题\n'+text+'。'+'核对门店公示服务清单再预约。'.repeat(100).replace(/[。]/g,'').slice(0,size);
+const exactDraft=(size,title='到店核对清单')=>'# '+title+'\n\n'+'先向门店核对公开服务清单再预约'.repeat(120).slice(0,size)+'。\n\n#得宝月子中心\n\n## 资料来源\nhttps://example.test/visit\n此说明单独列在来源中';
 
 test('provider picker uses saved key on the same address only, safely renders IDs and persists model options', async () => {
   const requests = [];
@@ -255,7 +256,7 @@ test('cancelled API changes are discarded and unrelated edits do not overwrite t
 });
 
 test('single generation renders article with original store and cleans up controls', async () => {
-  const ui = loadApp(async () => article('## 标题\n南郊正文\n#广州得宝月子中心 #得宝月子中心南郊店 #番禺月子中心'));
+  const ui = loadApp(async () => article(complete('南郊正文')+'\n#广州得宝月子中心 #得宝月子中心南郊店 #番禺月子中心'));
   const pending = ui.run("selectedPersona=0;selectedScene='决策场景'; generateArticle()");
   assert.equal(ui.element('generateBtn').disabled, true);
   ui.run("currentStore='debao'; selectedLength='long'; renderAll()");
@@ -267,6 +268,94 @@ test('single generation renders article with original store and cleans up contro
   assert.match(ui.element('generationStatus').textContent, /文章生成完成.*总耗时/);
   assert.match(ui.element('checkList').children[0].textContent, /南郊店/);
   assert.match(ui.element('checkList').children[2].textContent, /3 个/);
+});
+
+test('length boundaries, plain body text, headings, inline tags and references share one counter',()=>{
+  const ui=loadApp();
+  for(const [id,min,max] of [['xshort',100,200],['short',300,500],['medium',500,700],['long',700,1000]]) {
+    for(const [size,outside] of [[min-1,true],[min,false],[max,false],[max+1,true]]) {
+      const check=ui.run('articleLength('+JSON.stringify(exactDraft(size))+',{style:"xhs",length:'+JSON.stringify(id)+'})');
+      assert.equal(check.size,size);
+      assert.equal(check.outside,outside);
+    }
+  }
+  assert.equal(ui.run('bodySize('+JSON.stringify('正文一行。\n第二行2026字。 #标签\n📋 资料来源：网页')+')'),12);
+  assert.equal(ui.run('articleLength("任意说明",{style:"video",length:"long"}).range'),null);
+});
+
+test('long single article recovers from 486 to 835 and shows completed only after the repair',async()=>{
+  const calls=[];
+  const short=exactDraft(486);
+  const ui=loadApp(async (_,request)=>{
+    calls.push(JSON.parse(request.body));
+    return article(calls.length===1?short:exactDraft(835));
+  });
+  await ui.run("selectPersona(0);selectSceneByIndex(0);selectLength('long');generateArticle()");
+  assert.equal(calls.length,2);
+  assert.match(calls[0].messages[0].content,/正文必须为 700–1000 字，目标约 850 字/);
+  assert.match(calls[1].messages[0].content,/486 字[\s\S]*可查依据/);
+  assert.equal(JSON.parse(calls[1].messages[1].content).draft,short);
+  assert.match(ui.element('generationStatus').textContent,/篇幅已达标.*835 字/);
+  assert.match(ui.element('checkList').children.at(-1).textContent,/正文 835 字.*已达标/);
+});
+
+test('long single article compresses oversized copy and retains the nearest draft if still outside',async()=>{
+  const calls=[];
+  const ui=loadApp(async (_,request)=>{
+    calls.push(JSON.parse(request.body));
+    return article(exactDraft([1200,1010,600][calls.length-1]));
+  });
+  await ui.run("selectPersona(0);selectSceneByIndex(0);selectLength('long');generateArticle()");
+  assert.equal(calls.length,3);
+  assert.match(calls[1].messages[0].content,/1200 字[\s\S]*合并重复段落/);
+  assert.match(calls[2].messages[0].content,/1010 字/);
+  assert.match(ui.element('generationStatus').textContent,/篇幅未达标.*超出 10 字.*正文 1010 字/);
+  assert.doesNotMatch(ui.element('generationStatus').textContent,/生成完成/);
+  assert.equal(ui.element('downloadResultLabel').textContent,'下载待修改稿');
+});
+
+test('each long batch draft is checked independently, and the complete export omits off-target drafts',async()=>{
+  const titles=new Map();
+  let count=0;
+  const ui=loadApp(async(_,request)=>{
+    const [{content:prompt},{content:input}]=JSON.parse(request.body).messages;
+    if(prompt.includes('【篇幅复核】')){
+      const {draft}=JSON.parse(input);
+      const row=titles.get(draft);
+      return article(exactDraft(row===1?690:825,'文章'+row));
+    }
+    const row=++count;
+    const draft=exactDraft(486,'文章'+row);
+    titles.set(draft,row);
+    return article(draft);
+  });
+  await ui.run("selectLength('long');generateBatch()");
+  assert.equal(count,5);
+  assert.match(ui.element('batchReview').children[0].children[0].textContent,/篇幅待核.*690 字.*还差 10 字/);
+  assert.equal(ui.run('lastBatchReview.tasks.filter(t=>t.status==="done").length'),4);
+  ui.run('downloadResult()');
+  const ready=await ui.download().text();
+  assert.equal((ready.match(/目标 700–1000 字/g)||[]).length,4);
+  assert.doesNotMatch(ready,/# 文章1/);
+});
+
+test('one-click public evidence matches the current store and topic, never overwrites notes, and avoids network calls',()=>{
+  const ui=loadApp(async()=>{assert.fail('evidence fill must not call a network service');});
+  ui.element('geoTopic').value='visit';
+  ui.run('renderGeoSource()');
+  ui.element('geoEvidence').value='留存的自有备注';
+  ui.run('fillGeoEvidence(); fillGeoEvidence()');
+  const south=ui.element('geoEvidence').value;
+  assert.match(south,/页面核验 .*喜盈嘉立思公寓/s);
+  assert.match(south,/tid=18[\s\S]*tid=22[\s\S]*待门店确认[\s\S]*拍摄许可/);
+  assert.equal(south.match(/留存的自有备注/g).length,1);
+  assert.equal(south.match(/页面核验/g).length,1);
+  ui.run("currentStore='debao';renderGeoSource();fillGeoEvidence()");
+  assert.match(ui.element('geoEvidence').value,/汇景大道[\s\S]*tid=19[\s\S]*门岗登记/);
+  assert.doesNotMatch(ui.element('geoEvidence').value,/喜盈嘉立思公寓|自有备注/);
+  ui.run("currentStore='nanjiao';renderGeoSource()");
+  assert.equal(ui.element('geoEvidence').value,south);
+  assert.equal(ui.run('generationContext().geoEvidence'),south);
 });
 
 test('an empty result no longer reports success, and settings test gives a diagnosis', async () => {
@@ -376,7 +465,7 @@ test('API switches persist and route the correct endpoint, bearer, mode and toke
   const routes = [];
   const fetch = async (url, options) => {
     routes.push({ url, bearer: options.headers.Authorization, body: JSON.parse(options.body) });
-    return article('正确路由');
+    return article(complete('正确路由'));
   };
   const ui = loadApp(fetch);
   const first = ui.run('activeApiId');
