@@ -24,13 +24,20 @@ http.createServer((req, res) => {
 }).listen(port, host, () => console.log('Preview: ' + origin));
 
 http.createServer(async (req, res) => {
-  if (!['/v1/chat/completions', '/blocked/v1/chat/completions', '/primary/v1/chat/completions',
-    '/standby/v1/chat/completions'].includes(req.url)) return res.writeHead(404).end();
+  const path = new URL(req.url, origin).pathname;
+  if (!/^\/(?:blocked\/|primary\/|standby\/)?v1\/(?:chat\/completions|models)$/.test(path)) return res.writeHead(404).end();
   if (req.url.startsWith('/blocked/')) return res.writeHead(403).end();
   res.setHeader('Access-Control-Allow-Origin', origin);
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
   if (req.method === 'OPTIONS') return res.writeHead(204).end();
+  if (req.method === 'GET' && path.endsWith('/models')) {
+    const profile = path.split('/')[1];
+    if (['primary','standby'].includes(profile) && req.headers.authorization !== 'Bearer mock-' + profile) return res.writeHead(401).end();
+    const data = profile === 'standby' ? [{id:'mock-json', supports_streaming:false, token_field:'max_completion_tokens', max_output_tokens:512}] :
+      [{id:'mock-sse'},{id:'mock-fallback'},{id:'mock-embedding-model'}];
+    return res.writeHead(200, {'Content-Type':'application/json'}).end(JSON.stringify({data}));
+  }
   if (req.method !== 'POST') return res.writeHead(405).end();
   let body = '';
   for await (const chunk of req) {
@@ -40,6 +47,9 @@ http.createServer(async (req, res) => {
   let parsed;
   try { parsed = JSON.parse(body); } catch { return res.writeHead(400).end(); }
   const { model, stream, messages } = parsed;
+  if (model === 'mock-fallback' && !Number.isInteger(parsed.max_completion_tokens)) {
+    return res.writeHead(400, {'Content-Type':'application/json'}).end(JSON.stringify({error:{code:'unsupported_parameter',param:'max_tokens'}}));
+  }
   const routes = {
     '/primary/v1/chat/completions': ['mock-primary', 'mock-sse', true, 'max_tokens'],
     '/standby/v1/chat/completions': ['mock-standby', 'mock-json', false, 'max_completion_tokens'],

@@ -37,7 +37,8 @@ function loadApp(fetchImpl, initialStorage = {}) {
     return node;
   }
   const context = vm.createContext({
-    DebaoApi: { ...api, request: (config, options) => api.request(config, { ...options, fetchImpl }) },
+    DebaoApi: { ...api, request: (config, options) => api.request(config, { ...options, fetchImpl }),
+      listModels: (config, options) => api.listModels(config, { ...options, fetchImpl }) },
     document: {
       getElementById: element, createElement: () => element(), querySelectorAll: () => [],
     },
@@ -64,6 +65,85 @@ function loadApp(fetchImpl, initialStorage = {}) {
 }
 
 const article = text => Response.json({ choices: [{ message: { content: text }, finish_reason: 'stop' }] });
+
+test('provider picker uses saved key on the same address only, safely renders IDs and persists model options', async () => {
+  const requests = [];
+  const ui = loadApp(async (url, req) => {
+    requests.push([url, req]);
+    return Response.json({data:[{id:'<img src=x>', supports_streaming:false, token_field:'max_completion_tokens', max_output_tokens:512}, {id:'mock-other'}]});
+  });
+  await ui.run('editApiProfile(); fetchApiModels()');
+  assert.equal(requests[0][0],'https://example.test/v1/models');
+  assert.equal(requests[0][1].headers.Authorization,'Bearer fake-only');
+  assert.equal(ui.element('apiModel').value,'mock-model');
+  ui.element('apiModelSearch').value = 'img';
+  ui.run('renderApiModelPicker()');
+  assert.equal(ui.element('apiModelSelect').children[1].textContent,'<img src=x>');
+  assert.equal(ui.element('apiModelSelect').children.length,2);
+  ui.run("pickApiModel('<img src=x>'); saveApiSettings(); editApiProfile()");
+  assert.equal(ui.run('getApiSettings().stream'),false);
+  assert.equal(ui.run('getApiSettings().tokenField'),'max_completion_tokens');
+  assert.equal(ui.run('getApiSettings().outputLimit'),512);
+  ui.element('apiEndpoint').value = 'https://another.test/v1';
+  await ui.run('invalidateApiModelList(); fetchApiModels()');
+  assert.equal(requests.length,1);
+  assert.equal(ui.element('apiModelPicker').hidden,true);
+  assert.match(ui.element('apiModelListStatus').textContent,/对应的密钥/);
+});
+
+test('changing API profile ignores late model lists and manual overrides survive subsequent selection', async () => {
+  let resolve;
+  const ui = loadApp(async () => new Promise(r=>resolve=r));
+  const first = ui.run('activeApiId');
+  const second = ui.profile('备用','https://standby.test/v1','fake-standby','standby','json','max_completion_tokens');
+  const pending = ui.run(`editApiProfile('${first}'); fetchApiModels()`);
+  ui.run(`editApiProfile('${second}')`);
+  resolve(Response.json({data:[{id:'old-supplier'}]}));
+  await pending;
+  assert.equal(ui.element('apiModelPicker').hidden,true);
+  assert.equal(ui.element('apiModel').value,'standby');
+  ui.run("manualApiModelSettings(); apiModelCatalog=[{id:'replacement',stream:true,tokenField:'max_tokens'}]; pickApiModel('replacement'); saveApiSettings(); editApiProfile()");
+  assert.equal(ui.element('apiAutoModel').checked,false);
+  assert.equal(ui.element('apiResponseMode').value,'json');
+  assert.equal(ui.element('apiTokenField').value,'max_completion_tokens');
+});
+
+test('connection test repairs one explicitly rejected parameter, and does not retry quota or generation errors', async () => {
+  const bodies = [];
+  let variant = 'reject';
+  const ui = loadApp(async (_, req) => {
+    const body = JSON.parse(req.body);
+    bodies.push(body);
+    if (variant === 'quota') return new Response(null,{status:429});
+    if (body.max_tokens) return Response.json({error:{code:'unsupported_parameter',param:'max_tokens'}},{status:400});
+    return article('连接正常');
+  });
+  await ui.run('editApiProfile(); testApiConnection()');
+  assert.equal(bodies.length,2);
+  assert.equal(bodies[1].max_completion_tokens,256);
+  assert.equal(ui.element('apiTokenField').value,'max_completion_tokens');
+  assert.match(ui.element('apiTestStatus').textContent,/连接成功.*已改用/);
+  variant = 'quota';
+  await ui.run('testApiConnection()');
+  assert.equal(bodies.length,3);
+  variant = 'reject';
+  await ui.run('selectPersona(0); selectSceneByIndex(0); generateArticle()');
+  assert.equal(bodies.length,4);
+});
+
+test('case terminology applies to default templates and restores legacy guides without rewriting custom content', () => {
+  const ui = loadApp(null,{geoworkshop_scenes_purposes:JSON.stringify({nanjiao:{
+    scenes:['安利场景','案例场景','自定义场景'], purposes:['种草安利'],
+    sceneGuides:[{name:'安利场景',context:'保留我的安利说明',structure:'说清适合谁；说明可核实的理由；给到店验证方法和适用前提。'}],
+  }})});
+  assert.equal(ui.run('STORES.nanjiao.scenes.join(",")'),'案例场景,自定义场景');
+  assert.equal(ui.run('STORES.nanjiao.purposes.join(",")'),'种草案例');
+  assert.equal(ui.run("writingGuide(STORES.nanjiao,'scene','案例场景').context"),'保留我的安利说明');
+  assert.match(ui.run("writingGuide(STORES.nanjiao,'scene','案例场景').structure"),/交代家庭需求/);
+  ui.run("applyWritingSnapshot({stores:{debao:{scenes:['安利场景'],purposes:['种草安利'],purposeGuides:[{name:'种草安利',check:'私有规则'}]}}})");
+  assert.equal(ui.run('STORES.debao.purposeGuides[0].name'),'种草案例');
+  assert.equal(ui.run('STORES.debao.purposeGuides[0].check'),'私有规则');
+});
 
 test('scene and purpose guides keep old labels, persist per store, and affect single and batch prompts', async () => {
   const prompts=[];

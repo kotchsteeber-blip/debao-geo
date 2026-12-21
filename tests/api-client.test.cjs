@@ -29,6 +29,64 @@ function bytes(text, headers = sseHeaders) {
 function hungFetch(signal) {
   return new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
 }
+
+test('model discovery stays on the supplier and derives profiles without exposing credentials', async () => {
+  const result = await api.listModels({ endpoint: 'https://example.test/gateway/v1/chat/completions/?api-version=2025-01&unused=x', key: config.key }, {
+    fetchImpl: async (url, request) => {
+      assert.equal(url, 'https://example.test/gateway/v1/models?api-version=2025-01');
+      assert.equal(request.method, 'GET');
+      assert.equal(request.redirect, 'error');
+      assert.equal(request.credentials, 'omit');
+      assert.equal(request.headers.Authorization, 'Bearer ' + config.key);
+      assert.equal(request.body, undefined);
+      return Response.json({data: [
+        {id:'deepseek-v4.1-flash', context_length:1000000},
+        {id:'gpt-5.2'},
+        {id:'gpt-5.2'},
+        {id:'gateway-compact', supports_streaming:false, supported_parameters:['max_completion_tokens'], top_provider:{max_completion_tokens:128}},
+        {id:'text-embedding-3-small'}, {id:'vision-image-gen', architecture:{output_modalities:['image']}},
+        {}, {id:'\n'}, null,
+      ]});
+    },
+  });
+  assert.deepEqual(result, {excluded:2, models:[
+    {id:'deepseek-v4.1-flash', stream:true, tokenField:'max_tokens', outputLimit:null, basis:'default'},
+    {id:'gpt-5.2', stream:true, tokenField:'max_completion_tokens', outputLimit:null, basis:'family'},
+    {id:'gateway-compact', stream:false, tokenField:'max_completion_tokens', outputLimit:128, basis:'provider'},
+  ]});
+});
+
+test('model discovery handles unknown paths, empty catalogs, oversized bodies, auth, CORS and cancellation', async () => {
+  const models = (fetchImpl, options = {}) => api.listModels(config, {fetchImpl, ...options});
+  assert.throws(() => api.modelListEndpoint('https://example.test/custom/endpoint'), {code:'modelsRoute'});
+  assert.deepEqual(await models(async () => Response.json({models:[]})), {models:[], excluded:0});
+  assert.deepEqual((await models(async () => Response.json({models:['catalog-model']}))).models.map(x=>x.id), ['catalog-model']);
+  await assert.rejects(models(async () => Response.json({message:config.key})), {code:'modelsProtocol'});
+  await assert.rejects(models(async () => new Response(' '.repeat(4 * 1024 * 1024 + 1))), {code:'modelsSize'});
+  for (const [status, code] of [[404,'modelsRoute'],[401,'authentication'],[429,'rate']]) {
+    await assert.rejects(models(async () => new Response(config.key,{status})), error => error.code === code && !error.message.includes(config.key));
+  }
+  await assert.rejects(models(async () => { throw TypeError(config.key); }), {code:'network'});
+  const hang = (_, options) => hungFetch(options.signal);
+  await assert.rejects(models(hang, {timeout:10}), {code:'modelsTimeout'});
+  const controller = new AbortController();
+  const pending = models(hang, {signal:controller.signal});
+  controller.abort();
+  await assert.rejects(pending, {code:'cancelled'});
+});
+
+test('advertised output cap limits requests and compatibility rejection is sanitized and opt-in', async () => {
+  await expectRequest(async (_, req) => {
+    const body = JSON.parse(req.body);
+    assert.equal(body.max_completion_tokens, 64);
+    assert.equal(body.max_tokens, undefined);
+    return Response.json({ choices: [{ message: { content: 'ok' } }] });
+  }, {}, {...config, tokenField:'max_completion_tokens', outputLimit:64});
+  const fixture = async () => Response.json({error:{code:'unsupported_parameter',param:'max_tokens',message:config.key}}, {status:400});
+  await assert.rejects(expectRequest(fixture), error => error.code === 'request' && !error.setting);
+  await assert.rejects(expectRequest(fixture, {detectCompatibility:true}), error =>
+    error.code === 'request' && error.setting === 'tokenField' && !error.message.includes(config.key));
+});
 function hungStream(signal, initial = '') {
   return new Response(new ReadableStream({
     start(controller) {
