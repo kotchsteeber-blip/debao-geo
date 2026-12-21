@@ -65,6 +65,31 @@ function loadApp(fetchImpl, initialStorage = {}) {
 
 const article = text => Response.json({ choices: [{ message: { content: text }, finish_reason: 'stop' }] });
 
+test('scene and purpose guides keep old labels, persist per store, and affect single and batch prompts', async () => {
+  const prompts=[];
+  const ui=loadApp(async (_,request)=>{
+    prompts.push(JSON.parse(request.body).messages[0].content);
+    return article('已完成正文');
+  },{geoworkshop_scenes_purposes:JSON.stringify({nanjiao:{scenes:['决策场景'],purposes:['建立信任']}})});
+  assert.equal(ui.run('STORES.nanjiao.scenes[0]'),'决策场景');
+  assert.match(ui.run("writingGuide(STORES.nanjiao,'scene','决策场景').context"),/准爸妈/);
+  await ui.run(`selectSceneByIndex(0); selectPurposeByIndex(0); openSceneModal(); guideDraft[0].name='到店决策';
+    guideDraft[0].context='已拿到两份服务清单'; saveSceneChanges(); openPurposeModal();
+    guideDraft[0].check='逐段对照现场公开资料'; savePurposeChanges(); selectPersona(0); generateArticle()`);
+  assert.equal(ui.run('selectedScene'),'到店决策');
+  assert.match(prompts.at(-1),/触发情境：已拿到两份服务清单/);
+  assert.match(prompts.at(-1),/完成标准：逐段对照现场公开资料/);
+  await ui.run("setGenerationMode('batch'); generateBatch()");
+  const batch=prompts.filter(prompt=>prompt.includes('已拿到两份服务清单'));
+  assert.ok(batch.length>=6);
+  assert.ok(batch.every(prompt=>prompt.includes('逐段对照现场公开资料')));
+  const reopened=loadApp(null,Object.fromEntries(ui.storage));
+  assert.equal(reopened.run("writingGuide(STORES.nanjiao,'scene','到店决策').context"),'已拿到两份服务清单');
+  assert.ok(reopened.run("!STORES.debao.scenes.includes('到店决策')"));
+  const snapshot=JSON.parse(ui.run('JSON.stringify(getWritingSnapshot())'));
+  assert.equal(snapshot.stores.nanjiao.purposeGuides[0].check,'逐段对照现场公开资料');
+});
+
 test('cold start previews four roles, search retains the selected role and expansion reveals all', () => {
   const ui = loadApp();
   const list = ui.element('personaList');

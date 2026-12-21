@@ -91,6 +91,36 @@ test('CMS draft conversion keeps HTML inert and forces pending review',()=>{
 const cmsRow=(id,typename,parent_id=0,current_channel=1,is_hidden=0)=>
   ({id,typename,parent_id,current_channel,is_hidden});
 
+test('material helper accepts public Meipian article URLs only and returns just the article fragment',async t=>{
+  const {createBridge,publicMaterial}=require('../cms-bridge.cjs');
+  const origin='https://kotchsteeber-blip.github.io';
+  const url='https://www.meipian.cn/5hwl6l9k';
+  let fetched=0;
+  const fetcher=async(href,opts)=>{
+    fetched++;assert.equal(href,url);assert.equal(opts.redirect,'error');
+    assert.deepEqual(opts.headers,{Accept:'text/html'});
+    return new Response('<title>Title</title><article><h1>Title</h1><section>&lt;p&gt;正文&lt;/p&gt;</section></article><aside>Footer</aside>',
+      {headers:{'Content-Type':'text/html'}});
+  };
+  for(const unsafe of ['https://www.meipian.cn.evil.test/5hwl6l9k','https://www.meipian.cn:1234/5hwl6l9k',
+    'https://www.meipian.cn/c/123456','http://www.meipian.cn/5hwl6l9k','https://user@www.meipian.cn/5hwl6l9k']){
+    await assert.rejects(publicMaterial(unsafe,fetcher),/只支持/);
+  }
+  assert.equal(fetched,0);
+  const server=createBridge({fetcher,call:null,token:''});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const post=(path,headers)=>fetch('http://127.0.0.1:'+server.address().port+path,{method:'POST',
+    headers:{'Content-Type':'application/json',...headers},body:JSON.stringify({url:url+'?share=123#share'})});
+  assert.equal((await post('/material',{})).status,403);
+  assert.equal((await post('/material',{Origin:'https://example.test'})).status,403);
+  assert.equal((await post('/draft',{Origin:origin,Authorization:'Bearer anything'})).status,401);
+  const good=await (await post('/material',{Origin:origin})).json();
+  assert.equal(good.url,url);
+  assert.equal(good.html,'<article><h1>Title</h1><section>&lt;p&gt;正文&lt;/p&gt;</section></article>');
+  assert.equal(fetched,1);
+});
+
 test('live category catalog includes new article leaves with their current parent names and excludes non-article and hidden paths',()=>{
   const {articleCategories}=require('../cms-bridge.cjs');
   const rows=[cmsRow(30,'家长指南'),cmsRow(31,'服务项目',0,6),cmsRow(32,'探店准备',31),

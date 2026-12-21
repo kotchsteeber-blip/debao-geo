@@ -144,13 +144,33 @@
       }
     } finally {await reader.cancel().catch(()=>{});}
   }
-  function htmlMaterial(html, document) {
+  function htmlMaterial(html, document, url='') {
     const node=document.createElement('template');
     node.innerHTML=String(html);
-    node.content.querySelectorAll('script,style,noscript,svg,iframe,nav,footer,aside,form,template').forEach(x=>x.remove());
+    const strip=fragment=>fragment.querySelectorAll('script,style,noscript,svg,iframe,nav,footer,aside,form,template,button,[role="navigation"]').forEach(x=>x.remove());
+    const paragraphs=fragment=>{
+      strip(fragment);
+      fragment.querySelectorAll('br').forEach(x=>x.replaceWith('\n'));
+      const blocks=[...fragment.querySelectorAll('h1,h2,h3,h4,p,li,blockquote,td')];
+      return (blocks.length?blocks.filter(x=>!x.querySelector('h1,h2,h3,h4,p,li,blockquote,td')).map(x=>x.textContent):[fragment.textContent])
+        .map(line=>line.trim().replace(/[\t\u00a0 ]+/g,' ')).filter(Boolean)
+        .filter((line,i,all)=>i===0||line!==all[i-1]);
+    };
+    if(url&&new URL(url).hostname==='www.meipian.cn'){
+      const article=node.content.querySelector('article');
+      const section=article?.querySelector('section');
+      if(!section)return '';
+      const title=article.querySelector('h1')?.textContent?.trim()||'';
+      const body=document.createElement('template');
+      // Meipian serializes the article's paragraph markup as HTML entities.
+      // Decode only the article section in an inert template. Never run its scripts.
+      body.innerHTML=section.querySelector('p')?section.innerHTML:section.textContent;
+      const text=paragraphs(body.content);
+      return text.join('').length<30?'':cleanText([title,...text].filter(Boolean).join('\n\n'));
+    }
+    strip(node.content);
     const main=node.content.querySelector('article') || node.content.querySelector('main') || node.content;
-    const blocks=[...main.querySelectorAll('h1,h2,h3,p,li,blockquote,td')];
-    return cleanText(blocks.length ? blocks.map(n=>n.textContent).join('\n') : main.textContent);
+    return cleanText(paragraphs(main).join('\n\n'));
   }
   async function fetchMaterial(value, document, fetcher = fetch) {
     const url=sourceURL(value);
@@ -159,7 +179,7 @@
     const type=res.headers.get('Content-Type') || '';
     if(!/^text\/(?:html|plain|markdown)\b/i.test(type))throw new Error('链接没有返回网页或文本。');
     const raw=await readLimited(res,900000);
-    const text=type.includes('html') ? htmlMaterial(raw,document) : cleanText(raw);
+    const text=type.includes('html') ? htmlMaterial(raw,document,url) : cleanText(raw);
     if(text.length<30)throw new Error('没有读取到足够正文。');
     return {url,text};
   }
@@ -218,18 +238,24 @@
     let active=null, draftId='', draftStore='', linkedTopic='', inspectResult='', inspectId='', readFrom='', renderTickets=0;
     let cmsKey='', cmsSections=[], cmsReceipt=null, cmsSubmitting=false;
     let categoryId='', catalogState='idle', catalogEpoch=0, returnAfterConnect=false;
+    let materialTask=false, pendingMaterial=null, materialVersion=0;
 
     function markup() {
-      by('studio-rewrite').innerHTML='<section class="editor-area">'+head('02 / EDITORIAL','素材二创','带着来源写作。素材与门店证据分别填写，成稿先审阅再送审。')+
-        '<div class="editor-grid"><section><h3>01　选择渠道与素材</h3><div class="editor-fields">'+
-        field('edChannel','输出渠道',sel('edChannel',channelOptions),req)+field('edTopic','关联题库',sel('edTopic',option('','不关联')),opt)+'</div><br>'+
-        field('edUrl','文章链接',inp('edUrl','https://…','url',2000),opt)+'<div class="editor-actions">'+btn('edRead','读取网页')+
-        '<label class="btn btn-outline" for="edFile">选取文档</label><input id="edFile" type="file" accept=".txt,.md,.html,.htm,.docx,.csv,.tsv" aria-label="选取素材文档"></div>'+
-        '<p class="field-note">支持 TXT、Markdown、HTML、DOCX 和表格文本。公众号等页面跨域受限时，复制原文到下方。</p>'+
-        field('edMaterial','素材正文',ta('edMaterial','粘贴原文，或先读取链接／选择文档','editor-copy'),req)+
+      by('studio-rewrite').innerHTML='<section class="editor-area">'+head('02 / EDITORIAL','素材二创','选择渠道，导入素材，核对正文，再生成和审稿。')+
+        '<div class="editor-grid"><section><h3 class="ed-step">01　选择输出渠道</h3><div class="editor-fields">'+
+        field('edChannel','输出渠道',sel('edChannel',channelOptions),req)+field('edTopic','关联题库',sel('edTopic',option('','不关联')),opt)+'</div>'+
+        '<h3 class="ed-step">02　导入素材</h3><p class="field-note">可读取公开链接、上传文档，也可直接粘贴正文。</p>'+
+        field('edUrl','文章链接',inp('edUrl','https://…','url',2000),opt)+'<div class="editor-actions">'+btn('edRead','读取并提取正文','primary')+
+        '<label class="btn btn-outline" for="edFile">选取文档</label><input id="edFile" class="ed-file" type="file" accept=".txt,.md,.html,.htm,.docx,.csv,.tsv" aria-label="选取素材文档">'+
+        '<a id="edOpenSource" class="btn btn-quiet" target="_blank" rel="noopener noreferrer" hidden>打开原文</a></div>'+
+        '<div id="edImportFeedback" class="ed-feedback" data-state="idle"><p id="edSourceStatus" role="status">读取成功后，正文会填入步骤 03。</p>'+
+        '<a id="edHelperGuide" href="https://github.com/kotchsteeber-blip/debao-geo#从美篇导入正文" target="_blank" rel="noopener noreferrer" hidden>查看读取助手启动方法</a>'+
+        '<div id="edImportChoices" class="editor-actions" hidden>'+btn('edApplyMaterial','替换现有正文')+btn('edKeepMaterial','保留现有正文','quiet')+'</div></div>'+
+        '<h3 class="ed-step">03　核对与编辑正文</h3>'+
+        field('edMaterial','素材正文（可编辑）',ta('edMaterial','保留想引用的段落，删去无关内容，或直接粘贴原文','editor-copy'),req)+
         field('edEvidence','得宝已核实的事实',ta('edEvidence','写清事实、门店、来源链接、核验日期。请勿填写客户或婴儿信息。','',5000),opt)+
-        '<div class="editor-actions">'+btn('edGenerate','生成二创稿','primary')+btn('edStop','停止')+'</div><p id="edInputStatus" class="editor-status" role="status"></p></section>'+
-        '<section><h3>02　审核与保存</h3><p class="field-note" id="edDraftContext"></p>'+
+        '<h3 class="ed-step">04　生成二创稿</h3><div class="editor-actions">'+btn('edGenerate','生成二创稿','primary')+btn('edStop','停止')+'</div><p id="edInputStatus" class="editor-status" role="status"></p></section>'+
+        '<section><h3 class="ed-step">05　审稿与保存</h3><p class="field-note" id="edDraftContext"></p>'+
         field('edResult','可编辑文稿',ta('edResult','二创结果会出现在这里，也可手动编辑。','editor-copy',48000))+
         '<p class="editor-status" id="edResultStatus" role="status"></p><div class="editor-actions">'+btn('edSave','保存文稿','primary')+
         btn('edCopy','复制')+btn('edDownload','下载 Markdown')+'</div>'+
@@ -403,23 +429,71 @@
       display('dbStatus',(writingSaved?'本机数据库已连接。已有门店资料纳入备份。':'本机资料同步待确认。')+' 共 '+topics.length+' 个选题、'+drafts.length+' 份文稿。');
     }
 
+    function sourceFeedback(state,message) {
+      by('edImportFeedback').dataset.state=state;
+      display('edSourceStatus',message);
+      by('edImportChoices').hidden=!pendingMaterial;
+      by('edHelperGuide').hidden=state!=='error'||!message.includes('读取助手');
+    }
+    function sourceLink() {
+      const link=by('edOpenSource');
+      try{link.href=sourceURL(val('edUrl'));link.hidden=false;}
+      catch{link.removeAttribute('href');link.hidden=true;}
+    }
+    function sourceBusy(busy,text='读取并提取正文') {
+      materialTask=busy;
+      by('edRead').disabled=busy||!!active;
+      by('edFile').disabled=busy;
+      by('edUrl').disabled=busy;
+      display('edRead',text);
+      by('edRead').setAttribute('aria-busy',String(busy));
+    }
+    function applyMaterial(record) {
+      pendingMaterial=null;
+      set('edUrl',record.url);set('edMaterial',record.text);readFrom=record.source;sourceLink();
+      sourceFeedback('success','已提取 '+record.text.length+' 字，已填入步骤 03，可直接修改。'+(record.text.length>=18000?' 正文已截取到 18,000 字。':''));
+    }
+    function acceptMaterial(record) {
+      if(val('edMaterial').trim()&&val('edMaterial')!==record.text){
+        pendingMaterial=record;sourceFeedback('success','已提取 '+record.text.length+' 字。步骤 03 有现有正文，请选择是否替换。');
+      }else applyMaterial(record);
+    }
+    async function meipianMaterial(url) {
+      const response=await fetch('http://127.0.0.1:8794/material',{
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url}),
+        mode:'cors',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(10500),
+      }).catch(()=>{throw new Error('美篇限制浏览器直接读取。请启动本机素材读取助手并允许本地网络访问，或打开原文粘贴正文。');});
+      if(response.status===401||response.status===404)throw new Error('本机连接版本较旧，请更新素材读取助手后重试。');
+      const result=await response.json();
+      if(!response.ok)throw new Error(result.error||'素材助手未能读取正文。');
+      return {url:sourceURL(result.url),text:htmlMaterial(result.html,document,url)};
+    }
     async function loadSource() {
-      const button=by('edRead');button.disabled=true;
-      display('edInputStatus','正在读取公开页面…');
+      if(materialTask||active)return;
+      const version=materialVersion;
+      pendingMaterial=null;sourceLink();
+      sourceBusy(true,'读取中…');
+      sourceFeedback('loading','正在读取页面并提取正文…');
       try {
         const url=sourceURL(val('edUrl'));
-        const res=cmsKey && new URL(url).origin===BRAND ?
-          await cmsCall('inspect',{url}).then(page=>({url:page.url,text:htmlMaterial(page.html,document)})) :
-          await fetchMaterial(url,document);
-        if(!res.text)throw new Error('没有读取到可用正文。');
-        set('edUrl',res.url);set('edMaterial',res.text);readFrom=res.url;
-        display('edInputStatus','已读取 '+res.text.length+' 字符。发送前请核对素材范围。');
-      } catch(e) {display('edInputStatus','网页未读入。'+(e.name==='TypeError'?'站点可能限制跨域访问。':e.message)+' 请复制正文，或上传文档。');}
-      finally {button.disabled=false;}
+        const host=new URL(url).hostname;
+        const res=host==='www.meipian.cn'?await meipianMaterial(url):
+          cmsKey && new URL(url).origin===BRAND ?
+            await cmsCall('inspect',{url}).then(page=>({url:page.url,text:htmlMaterial(page.html,document)})) : await fetchMaterial(url,document);
+        if(version!==materialVersion)return;
+        if(res.text.length<30)throw new Error('没有找到足够的正文。请打开原文核对，或粘贴需要的段落。');
+        acceptMaterial({...res,source:res.url});
+      } catch(e) {
+        if(version===materialVersion)sourceFeedback('error',
+          (e.name==='TypeError'?'来源站点可能限制网页读取。请打开原文复制正文，或上传文档。':
+            /Timeout|Abort/.test(e.name)?'等待页面响应超时。可重试、打开原文复制，或上传文档。':e.message));
+      } finally {sourceBusy(false);}
     }
     async function loadFile() {
       const file=by('edFile').files?.[0];
-      if(!file)return;
+      if(!file||materialTask||active)return;
+      const version=materialVersion;
+      pendingMaterial=null;sourceBusy(true,'正在读取文档…');sourceFeedback('loading','正在提取文档正文…');
       try {
         if(file.size>8000000)throw new Error('文件超过 8 MB，请截取相关部分。');
         const ext=file.name.split('.').pop().toLowerCase();
@@ -427,10 +501,9 @@
         const text=ext==='docx'?await docxMaterial(await file.arrayBuffer(),DOMParser,DecompressionStream):
           ['html','htm'].includes(ext)?htmlMaterial(await file.text(),document):cleanText(await file.text());
         if(!text)throw new Error('文档没有可读正文。');
-        set('edMaterial',text);set('edUrl','');readFrom=file.name;
-        display('edInputStatus','已载入「'+file.name+'」，截取范围最多 18,000 字符。请核对后生成。');
-      } catch(e){notifyError('edInputStatus',e);}
-      finally{set('edFile','');}
+        if(version===materialVersion)acceptMaterial({text,url:'',source:file.name});
+      } catch(e){if(version===materialVersion)sourceFeedback('error',e.message);}
+      finally{set('edFile','');sourceBusy(false);}
     }
     function apiJob() {
       if (active || cmsSubmitting || bridge.isGenerating()) throw new Error('请等待当前任务结束，或先停止该任务。');
@@ -446,7 +519,8 @@
     function endJob(job) {
       if(active!==job)return;
       active=null;
-      for(const id of ['edGenerate','tgNew','edSave','edPackage','tgKeep','edRead'])by(id).disabled=false;
+      for(const id of ['edGenerate','tgNew','edSave','edPackage','tgKeep'])by(id).disabled=false;
+      by('edRead').disabled=materialTask;
       for(const id of ['edStop','tgStop'])by(id).disabled=true;
       showSections();
     }
@@ -462,6 +536,7 @@
     async function rewrite() {
       let job;
       try {
+        if(materialTask||pendingMaterial)throw new Error('请先完成素材读取或确认是否替换正文。');
         const material=cleanText(val('edMaterial'));
         if(!material){by('edMaterial').focus();throw new Error('请先载入或粘贴素材正文。');}
         const url=val('edUrl').trim()?sourceURL(val('edUrl')):'';
@@ -642,6 +717,8 @@
     function bind() {
       const on=(id,type,fn)=>by(id).addEventListener(type,fn);
       for(const [id,fn] of Object.entries({edRead:loadSource,edGenerate:rewrite,edStop:()=>active?.stop.abort(),
+        edApplyMaterial:()=>{if(pendingMaterial)applyMaterial(pendingMaterial);},
+        edKeepMaterial:()=>{pendingMaterial=null;set('edUrl',/^https:\/\//.test(readFrom)?readFrom:'');sourceLink();sourceFeedback('idle','已保留步骤 03 的现有正文。');},
         edSave:()=>saveDraft(false),edPackage:()=>saveDraft(true),edSync:syncDraft,
         edConnect:()=>{returnAfterConnect=true;bridge.showPane('library');},
         edRefreshCategories:()=>loadCmsCategories(),cmsConnect:connectCms,cmsDisconnect:disconnectCms,
@@ -649,6 +726,8 @@
         edDownload:()=>{if(val('edResult').trim())download(val('edResult'),'得宝编辑稿.md');},tgNew:()=>editTopic(),tgSave:saveTopic,tgClose:()=>{by('tgEdit').open=false;},
         tgKeep:keepReport,tgStop:()=>active?.stop.abort(),dbExport:exportAll,dbTopics:()=>bridge.showPane('inspect')}))on(id,'click',fn);
       for(const [btn,modal] of Object.entries({dbKnowledge:'knowledgeModal',dbPersonas:'personaModal',dbSelling:'sellingPointModal',dbPrompt:'promptModal',dbScene:'sceneModal',dbPurpose:'purposeModal'}))on(btn,'click',()=>bridge.openModal(modal));
+      on('edUrl','input',sourceLink);
+      on('edUrl','keydown',e=>{if(e.key==='Enter'){e.preventDefault();loadSource();}});
       on('edFile','change',loadFile);on('edChannel','change',()=>{
         by('edApproved').checked=false;cmsVisibility();
         if(val('edChannel')==='official'&&cmsKey)loadCmsCategories();
@@ -669,6 +748,7 @@
             if(val('edResult').trim()&&!confirm('切换二创选题会清空审稿框，请确认已保存。'))return;
             clearDraft();set('edChannel','official');cmsVisibility();set('edTopic',topic.id);chooseCategory();
             set('edMaterial','');set('edUrl','');readFrom='';
+            materialVersion++;pendingMaterial=null;sourceLink();sourceFeedback('idle','读取成功后，正文会填入步骤 03。');
             set('edEvidence','');display('edInputStatus','已关联选题，请填写实际素材和已核实得宝证据。');
             if(cmsKey)loadCmsCategories();
             return bridge.showPane('rewrite');
@@ -688,6 +768,7 @@
             draftId=draft.id;draftStore=draft.store;linkedTopic=draft.topic;cmsReceipt=draft.cms||null;
             set('edChannel',draft.channel);set('edResult',draft.text);set('edUrl',draft.source);
             set('edMaterial','');set('edEvidence','');readFrom='';
+            materialVersion++;pendingMaterial=null;sourceLink();sourceFeedback('idle','读取成功后，正文会填入步骤 03。');
             set('edTopic',topicBy(draft.topic)?draft.topic:'');
             const storedCategory=draft.cms?.typeid||draft.targetTypeid||cmsSections.find(x=>x.name===draft.target)?.id;
             chooseCategory(storedCategory);cmsVisibility();
