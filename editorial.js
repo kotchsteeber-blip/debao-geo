@@ -74,7 +74,7 @@
       '【语言检查】删去万能开场、无信息排比、浮夸赞美和机械收尾。用可核验动作替代形容词。不要为让文字像真人而杜撰经历。',
       store.forbidden?.length ? '【门店禁用词】' + store.forbidden.join('、') : '',
       '【选定渠道】' + info.join('。'),
-      mode === 'inspect' ? '以 Markdown 输出四节：现有官网证据、官网缺口、视频及口播、文章与短文案。按优先级给待核事项和安排，明确网页是否实际读取。所有内容是编辑计划，不声明已经发布。' :
+      mode === 'inspect' ? '以 Markdown 输出四节：现有官网证据、官网缺口、视频及口播、文章与短文案。列出证据摘述和来源链接，注明网页是否实际读取；官网缺口按优先级列待补页面、待核问题和建议核验人；视频给可拍镜头和一段开场口播；文章与短文案给渠道、标题方向和可执行下一步。所有内容是编辑计划，不声明已经发布。' :
         '输出可以编辑的稿件。稿件后附「资料来源与待核」段，区分引用来源和得宝核验材料。未核实内容单独列待核，不放进正式正文。',
     ].filter(Boolean).join('\n\n');
   }
@@ -92,7 +92,7 @@
     const paths = {
       service:[['决策','求助'],['建立信任','打破认知'],['short','medium']],
       decision:[['决策','求助'],['截流搜索','建立信任'],['medium','long']],
-      visit:[['日常','安利'],['种草安利','建立信任'],['xshort','short']],
+      visit:[['日常','案例'],['种草案例','建立信任'],['xshort','short']],
       general:[['决策','日常'],['建立信任','情绪共鸣'],['short','medium']],
     };
     const [scenes,purposes,lengths] = paths[category];
@@ -190,9 +190,10 @@
     const main=node.content.querySelector('article') || node.content.querySelector('main') || node.content;
     return cleanText(paragraphs(main).join('\n\n'));
   }
-  async function fetchMaterial(value, document, fetcher = fetch) {
+  async function fetchMaterial(value, document, fetcher = fetch, signal) {
     const url=sourceURL(value);
-    const res=await fetcher(url,{mode:'cors',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8500)});
+    const time=AbortSignal.timeout(8500);
+    const res=await fetcher(url,{mode:'cors',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:signal?AbortSignal.any([signal,time]):time});
     if(!res.ok)throw new Error('来源页返回 HTTP '+res.status+'。');
     const type=res.headers.get('Content-Type') || '';
     if(!/^text\/(?:html|plain|markdown)\b/i.test(type))throw new Error('链接没有返回网页或文本。');
@@ -253,7 +254,8 @@
     const stages={planned:'待规划',checked:'已巡检',drafting:'制作中',review:'待审核',published:'已发布'};
     const topicsFields={title:'选题问题',market:'市场内容与搜索意图',facts:'得宝实际及待核事实',website:'官网要补什么',video:'视频拍什么',social:'文章、口播和短文案方向',source:'官网公开证据地址',owner:'核验负责人',evidenceDate:'核验日期'};
     let initialized, view='', topics=[], drafts=[], writingSaved=false, writeQueue=Promise.resolve(), writingTouched=false;
-    let active=null, draftId='', draftStore='', linkedTopic='', inspectResult='', inspectId='', readFrom='', renderTickets=0;
+    let active=null, draftId='', draftStore='', linkedTopic='', inspection=null, readFrom='', renderTickets=0;
+    let reportSaving=false;
     let cmsKey='', cmsSections=[], cmsReceipt=null, cmsSubmitting=false;
     let categoryId='', catalogState='idle', catalogEpoch=0, catalogFresh=false, returnAfterConnect=false;
     let materialTask=false, pendingMaterial=null, materialVersion=0;
@@ -285,18 +287,32 @@
         btn('edRefreshCategories','刷新栏目','quiet')+btn('edConnect','设置送审授权','quiet')+'</div></div></section></div></section>';
       const textFields=Object.entries(topicsFields).map(([key,label])=>field('tg-'+key,label,
         ['title','source','owner','evidenceDate'].includes(key) ? inp('tg-'+key,'',key==='source'?'url':key==='evidenceDate'?'date':'text',key==='source'?2000:160) : ta('tg-'+key,'','',2500),key==='title'?req:opt)).join('');
-      by('studio-inspect').innerHTML='<section class="editor-area">'+head('03 / RESEARCH','选题巡检','先核对页面能提供的证据，再梳理下一批稿件和可拍素材。')+
-        '<div class="editor-panes"><div class="editor-actions">'+btn('tgNew','新增选题','primary')+field('tgQuery','检索',inp('tgQuery','按问题、门店、优先级搜索'))+
+      const steps=[
+        ['选定问题','从 P0 优先题开始，先确认当前门店。'],
+        ['开始巡检','点击该题的「开始巡检」，工坊尝试读取官网，再用当前 API 生成计划。'],
+        ['核对并保存','检查引用和待核事项，保存后可从「查看记录」找回。'],
+        ['转入二创','带上已保存的计划，补入素材，选渠道制作文章、视频脚本或口播。'],
+      ];
+      by('studio-inspect').innerHTML='<section class="editor-area">'+head('03 / RESEARCH','选题巡检','从家长常问的问题出发，找出官网缺口，安排文章、视频和口播。')+
+        '<div class="editor-panes"><ol class="inspect-guide" aria-label="巡检使用步骤">'+steps.map(([name,desc],i)=>
+          '<li id="tgStep'+(i+1)+'"><strong><span class="inspect-guide-number">0'+(i+1)+'</span>'+name+'</strong><p>'+desc+'</p></li>').join('')+'</ol>'+
+        '<div class="inspect-note"><span id="tgStoreNote"></span><span id="tgApiNote"></span>'+btn('tgApiSettings','API 设置','quiet')+'</div>'+
+        '<h3 class="inspect-section-title" id="tgListTitle" tabindex="-1">01–02　选题与启动</h3>'+
+        '<div class="editor-actions">'+btn('tgNew','新增选题','outline')+field('tgQuery','检索',inp('tgQuery','按问题、门店、优先级搜索'))+
         field('tgFilter','制作状态',sel('tgFilter',option('','全部')+Object.entries(stages).map(([id,label])=>option(id,label)).join('')))+
-        '</div><div class="topic-table-wrap" tabindex="0" aria-label="得宝选题列表"><table class="topic-table"><thead><tr><th>选题与状态</th><th>市场需求</th><th>得宝已知与待核</th><th>官网补什么</th><th>视频拍什么</th><th>输出内容</th><th>操作</th></tr></thead><tbody id="tgRows"></tbody></table></div>'+
         '<p class="editor-status" id="tgStatus" role="status"></p>'+
+        '</div><p class="field-note">手机可左右滑动查看完整规划。巡检保存到本机题库，不会改动官网。</p>'+
+        '<div class="topic-table-wrap" tabindex="0" aria-label="得宝选题列表"><table class="topic-table"><thead><tr><th scope="col">选题与状态</th><th scope="col">市场需求</th><th scope="col">得宝已知与待核</th><th scope="col">官网补什么</th><th scope="col">视频拍什么</th><th scope="col">建议产出</th><th scope="col">开始或继续</th></tr></thead><tbody id="tgRows"></tbody></table></div>'+
+        '<section id="tgReport" class="topic-edit inspect-report" hidden aria-labelledby="tgReportTitle"><div class="inspect-report-head">'+
+        '<p class="editor-label">03 / 核对与保存</p><h3 id="tgReportTitle" tabindex="-1"></h3><p class="field-note" id="tgReportContext"></p>'+
+        '<a id="tgSourceLink" class="field-note" target="_blank" rel="noopener noreferrer" hidden>打开待核官网页面</a></div>'+
+        '<p class="editor-status" id="tgReportStatus" role="status"></p><pre class="editor-preview" id="tgReportText" tabindex="0" aria-label="巡检计划" hidden></pre>'+
+        '<div class="editor-actions">'+btn('tgKeep','保存到题库','primary')+btn('tgWrite','04　带计划去二创','primary')+btn('tgStop','停止巡检')+btn('tgBack','返回选题','quiet')+'</div></section>'+
         '<details class="topic-edit" id="tgEdit"><summary>编辑选题</summary><div class="editor-fields">'+
         field('tg-priority','优先级',sel('tg-priority',['P0','P1','P2'].map(k=>option(k,k)).join('')))+
         field('tg-store','适用门店',sel('tg-store',Object.entries(stores).map(([id,label])=>option(id,label)).join('')))+
         field('tg-status','制作状态',sel('tg-status',Object.entries(stages).map(([id,label])=>option(id,label)).join('')))+textFields+
-        '</div><div class="editor-actions">'+btn('tgSave','保存选题','primary')+btn('tgClose','取消编辑')+'</div></details>'+
-        '<section id="tgReport" class="topic-edit" hidden aria-label="巡检结果"><h3 id="tgReportTitle"></h3><p class="editor-status" id="tgReportStatus" role="status"></p>'+
-        '<pre class="editor-preview" id="tgReportText"></pre><div class="editor-actions">'+btn('tgKeep','保存巡检结果','primary')+btn('tgStop','停止巡检')+'</div></section></div></section>';
+        '</div><div class="editor-actions">'+btn('tgSave','保存选题','primary')+btn('tgClose','取消编辑')+'</div></details></div></section>';
       by('studio-library').innerHTML='<section class="editor-area">'+head('04 / LIBRARY','资料库','门店内容、题库和文稿存放在当前浏览器。导出整库备份可留档或迁移。')+
         '<div class="editor-grid"><section><h3>门店资料</h3><p class="editor-status" id="dbStatus" role="status"></p>'+
         '<div class="editor-actions">'+btn('dbKnowledge','知识库')+btn('dbPersonas','角色管理')+btn('dbSelling','卖点管理')+
@@ -343,11 +359,12 @@
       const link=document.createElement('a');link.href=url;link.download=file;link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
     };
     function cmsVisibility() {by('edCms').hidden=val('edChannel')!=='official';}
-    async function cmsCall(path,payload,key=cmsKey) {
+    async function cmsCall(path,payload,key=cmsKey,signal) {
       if(!key)throw new Error('请到资料库连接本机官网服务。');
+      const time=AbortSignal.timeout(55000);
       const response=await fetch('http://127.0.0.1:8794/'+path,{
         method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},
-        body:JSON.stringify(payload||{}),mode:'cors',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(55000),
+        body:JSON.stringify(payload||{}),mode:'cors',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:signal?AbortSignal.any([signal,time]):time,
       }).catch(()=>{throw new Error('无法连接本机服务。请确认服务已启动，浏览器允许此站访问本地网络。');});
       const data=await response.json();
       if(!response.ok)throw new Error(data.error||'官网连接未确认请求。');
@@ -436,10 +453,11 @@
       const list=topics.filter(t=>(!status||t.status===status)&&(!q||[t.id,t.title,t.market,t.facts,t.priority,stores[t.store]].join(' ').toLowerCase().includes(q)));
       by('tgRows').innerHTML=list.length?list.map(t=>'<tr><td><strong>'+esc(t.priority+' · '+t.title)+'</strong><br><span class="field-note">'+esc((stores[t.store]||'两家店')+' · '+(stages[t.status]||'待规划'))+'</span></td>'+
         ['market','facts','website','video','social'].map(field=>'<td>'+esc(t[field]||'待补')+'</td>').join('')+
-        '<td><button class="btn btn-sm btn-primary" type="button" data-task="inspect" data-key="'+esc(t.id)+'">巡检</button> <button class="btn btn-sm btn-outline" type="button" data-task="write" data-key="'+esc(t.id)+'">二创</button><br>'+
+        '<td><button class="btn btn-sm btn-primary" type="button" data-task="inspect" data-key="'+esc(t.id)+'">'+(t.plan?'重新巡检':'开始巡检')+'</button> '+
+        (t.plan ? '<button class="btn btn-sm btn-outline" type="button" data-task="report" data-key="'+esc(t.id)+'">查看记录</button>' :
+          '<button class="btn btn-sm btn-outline" type="button" data-task="write" data-key="'+esc(t.id)+'">直接二创</button>')+'<br>'+
         '<button class="btn btn-sm btn-quiet" type="button" data-task="edit" data-key="'+esc(t.id)+'">编辑</button> '+
-        '<button class="btn btn-sm btn-quiet" type="button" data-task="delete" data-key="'+esc(t.id)+'">删除</button>'+
-        (t.plan ? ' <button class="btn btn-sm btn-quiet" type="button" data-task="report" data-key="'+esc(t.id)+'">记录</button>' : '')+'</td></tr>').join(''):'<tr><td colspan="7">没有匹配选题。</td></tr>';
+        '<button class="btn btn-sm btn-quiet" type="button" data-task="delete" data-key="'+esc(t.id)+'">删除</button></td></tr>').join(''):'<tr><td colspan="7">没有匹配选题。可清空搜索或更改制作状态。</td></tr>';
     }
     function drawDrafts() {
       const q=val('dbQuery').trim().toLowerCase();
@@ -537,23 +555,25 @@
       } catch(e){if(version===materialVersion)sourceFeedback('error',e.message);}
       finally{set('edFile','');sourceBusy(false);}
     }
-    function apiJob() {
+    function apiJob(kind='rewrite') {
       if (active || cmsSubmitting || bridge.isGenerating()) throw new Error('请等待当前任务结束，或先停止该任务。');
       let config;
       try {config=bridge.getApiSettings();} catch(e){bridge.openModal('apiModal');throw new Error('请先保存并启用 API 配置。');}
-      const job={config,stop:new AbortController()};
+      const job={kind,config,stop:new AbortController()};
       active=job;
-      for(const id of ['edGenerate','tgNew','edSave','edPackage','tgKeep','edRead'])by(id).disabled=true;
-      for(const id of ['edStop','tgStop'])by(id).disabled=false;
+      for(const id of ['edGenerate','tgNew','edSave','edPackage','edRead'])by(id).disabled=true;
+      by('edStop').disabled=kind!=='rewrite';
+      syncInspection();
       showSections();
       return job;
     }
     function endJob(job) {
       if(active!==job)return;
       active=null;
-      for(const id of ['edGenerate','tgNew','edSave','edPackage','tgKeep'])by(id).disabled=false;
+      for(const id of ['edGenerate','tgNew','edSave','edPackage'])by(id).disabled=false;
       by('edRead').disabled=materialTask;
-      for(const id of ['edStop','tgStop'])by(id).disabled=true;
+      by('edStop').disabled=true;
+      syncInspection();
       showSections();
     }
     function health(text) {
@@ -659,50 +679,113 @@
         await refresh();
       } catch(e){notifyError('tgStatus',e);}
     }
-    function showReport(topic,text,message) {
-      by('tgReport').hidden=false;inspectId=topic.id;inspectResult=text;
-      display('tgReportTitle',topic.title);display('tgReportText',text);display('tgReportStatus',message);
-      by('tgReport').scrollIntoView({block:'nearest'});
+    function inspectContext() {
+      display('tgStoreNote','当前门店 · '+bridge.getStore().name);
+      let config;
+      try { config=bridge.getApiSettings(); } catch {}
+      display('tgApiNote',config?'当前 API · '+config.name+' / '+config.model:'请先保存并启用 API 配置。生成巡检计划会调用模型。');
+    }
+    function syncInspection() {
+      const state=inspection?.state;
+      const step=state==='running'?2:state==='saved'?4:state?3:1;
+      for(let i=1;i<=4;i++) {
+        const node=by('tgStep'+i);
+        if(i===step)node.setAttribute('aria-current','step');
+        else node.removeAttribute('aria-current');
+      }
+      by('tgReport').hidden=!inspection;
+      by('tgReportText').hidden=!inspection?.text;
+      by('tgKeep').hidden=state!=='ready';
+      by('tgKeep').disabled=!!active||reportSaving;
+      by('tgWrite').hidden=state!=='saved';
+      by('tgWrite').disabled=!!active||reportSaving;
+      by('tgStop').hidden=state!=='running';
+      by('tgStop').disabled=active?.kind!=='inspect'||active.stop.signal.aborted;
+      by('tgBack').disabled=state==='running'||reportSaving;
+    }
+    function showReport(topic,{state,text='',message,context='',url=''},focus=false) {
+      inspection={id:topic.id,state,text};
+      display('tgReportTitle',topic.title);
+      display('tgReportText',text);
+      display('tgReportStatus',message);
+      display('tgReportContext',context);
+      const link=by('tgSourceLink');
+      try {link.href=sourceURL(url);link.hidden=false;}
+      catch {link.removeAttribute('href');link.hidden=true;}
+      syncInspection();
+      if(focus) {
+        by('tgReport').scrollIntoView({block:'nearest'});
+        by('tgReportTitle').focus({preventScroll:true});
+      }
     }
     async function inspectTopic(topic) {
       let job;
       try {
         const store=bridge.getStore();
-        if(topic.store!=='all'&&topic.store!==store.id)throw new Error('请先切换到该题适用的门店。');
-        job=apiJob();
-        showReport(topic,'','正在读取官网公开证据…');
+        if(topic.store!=='all'&&topic.store!==store.id)throw new Error('这题适用于'+(stores[topic.store]||'另一家门店')+'。请在页面顶部切换门店后再巡检。');
+        if(reportSaving)throw new Error('请先等待巡检记录保存。');
+        job=apiJob('inspect');
+        display('tgStatus','');
         const url=topic.source || sourceFor(store.id);
-        let checked='', state='';
+        const context=store.name+' · '+job.config.name+' / '+job.config.model;
+        showReport(topic,{state:'running',message:'正在尝试读取官网公开页面…',context,url},true);
+        let checked='', evidenceState='';
         try {
           const host=new URL(sourceURL(url)).hostname;
           if (!['debaoyuezi.com','www.debaoyuezi.com'].includes(host)) throw new Error('来源不是得宝官网');
           if(cmsKey) {
-            const page=await cmsCall('inspect',{url});
+            const page=await cmsCall('inspect',{url},cmsKey,job.stop.signal);
             checked=htmlMaterial(page.html,document).slice(0,4200);
             if(!checked)throw new Error('无可读正文');
-            state='本机连接已读取官网正文（'+String(page.readAt).slice(0,10)+'）。请核对引用是否匹配该门店。';
+            evidenceState='本机连接已读取官网正文（'+String(page.readAt).slice(0,10)+'）。请核对引用是否匹配该门店。';
           } else {
-            checked=(await fetchMaterial(url,document)).text.slice(0,4200);
-            state='已读取公开页面。请核对引用是否匹配该门店。';
+            checked=(await fetchMaterial(url,document,fetch,job.stop.signal)).text.slice(0,4200);
+            evidenceState='已读取公开页面。请核对引用是否匹配该门店。';
           }
-        } catch { state='浏览器未能读取官网正文。仅根据题库的已知事项与核验线索制定巡检计划。'; }
+        } catch { evidenceState='未能读取官网正文。计划仅根据题库线索整理，涉及门店的事实请打开官网和门店资料核实。'; }
         if(job.stop.signal.aborted)throw new Error('已停止巡检。');
-        display('tgReportStatus',state+' 正在调用「'+job.config.name+'」。');
+        display('tgReportStatus',evidenceState+' 正在用当前模型整理内容计划…');
         const result=await DebaoApi.request(job.config,{signal:job.stop.signal,maxTokens:2000,
           messages:editorialMessages({store,channel:'official',mode:'inspect',material:topic.market,url,
-            topic:topic.title,evidence:checked,inspection:[state,topic.facts,topic.website,topic.video,topic.social].join('\n')})});
-        showReport(topic,state+'\n\n'+result.text,'巡检建议已生成，等待保存。'+timing(result.metrics));
-      } catch(e){notifyError(job?'tgReportStatus':'tgStatus',e);}
+            topic:topic.title,evidence:checked,inspection:[evidenceState,topic.facts,topic.website,topic.video,topic.social].join('\n')})});
+        const truncated=result.finishReason==='length';
+        showReport(topic,{state:'ready',text:evidenceState+'\n\n'+result.text,context,url,message:
+          (truncated?'计划达到模型输出上限，部分内容可能缺失。':'已生成巡检计划。请核对引用、门店和待核事项，再保存到题库。')+timing(result.metrics)});
+      } catch(e){
+        if(job&&inspection) {
+          inspection.state='failed';
+          display('tgReportStatus',job.stop.signal.aborted?'已停止巡检。可以返回选题重新开始。':(e?.message||'巡检未完成。')+' 可以返回选题重试。');
+        } else notifyError('tgStatus',e);
+      }
       finally{if(job)endJob(job);}
     }
     async function keepReport() {
+      if(reportSaving||active||inspection?.state!=='ready')return;
+      const report=inspection;
+      reportSaving=true;syncInspection();
       try {
-        const topic=topicBy(inspectId);
-        if(!topic||!inspectResult)throw new Error('暂无巡检结果。');
-        await db.put('topics',{...topic,plan:inspectResult,status:topic.status==='planned'?'checked':topic.status,inspected:stamp(),updated:stamp()});
-        display('tgReportStatus','已将巡检记录保存到题库。');
+        const topic=topicBy(report.id);
+        if(!topic||!report.text)throw new Error('暂无可保存的巡检结果。');
+        await db.put('topics',{...topic,plan:report.text,status:topic.status==='planned'?'checked':topic.status,inspected:stamp(),updated:stamp()});
+        report.state='saved';
+        display('tgReportStatus','已保存。可带计划进入素材二创，或随时从「查看记录」找回。');
         await refresh();
       }catch(e){notifyError('tgReportStatus',e);}
+      finally{reportSaving=false;syncInspection();}
+    }
+    function startTopicRewrite(topic) {
+      if(!topic)return;
+      if(active||cmsSubmitting||reportSaving)throw new Error('请先等待当前任务结束。');
+      if((val('edResult').trim()||val('edMaterial').trim())&&!confirm('切换二创选题会清空当前素材和审稿框，请确认已保存。'))return;
+      clearDraft();set('edChannel','official');cmsVisibility();set('edTopic',topic.id);chooseCategory();
+      set('edMaterial','');set('edUrl','');readFrom='';
+      materialVersion++;pendingMaterial=null;sourceLink();sourceFeedback('idle','读取成功后，正文会填入步骤 03。');
+      set('edEvidence','');
+      display('edInputStatus',topic.plan
+        ?'已关联「'+topic.title+'」及已保存的巡检计划。请选择输出渠道，并导入素材或粘贴正文。巡检计划会作为写作参考。'
+        :'已关联「'+topic.title+'」。请选择输出渠道，导入素材或粘贴正文，并补充已核实的得宝事实。');
+      loadCmsCategories();
+      bridge.showPane('rewrite');
     }
 
     async function exportAll() {
@@ -756,7 +839,10 @@
         edRefreshCategories:()=>loadCmsCategories(),cmsConnect:connectCms,cmsDisconnect:disconnectCms,
         edCopy:()=>navigator.clipboard.writeText(val('edResult')).then(()=>display('edResultStatus','已复制文稿。')).catch(e=>notifyError('edResultStatus',e)),
         edDownload:()=>{if(val('edResult').trim())download(val('edResult'),'得宝编辑稿.md');},tgNew:()=>editTopic(),tgSave:saveTopic,tgClose:()=>{by('tgEdit').open=false;},
-        tgKeep:keepReport,tgStop:()=>active?.stop.abort(),dbExport:exportAll,dbTopics:()=>bridge.showPane('inspect')}))on(id,'click',fn);
+        tgKeep:keepReport,tgStop:()=>{if(active?.kind==='inspect'){active.stop.abort();syncInspection();}},
+        tgWrite:()=>{try{startTopicRewrite(topicBy(inspection?.id));}catch(e){notifyError('tgReportStatus',e);}},
+        tgBack:()=>{inspection=null;syncInspection();by('tgListTitle').focus();},
+        tgApiSettings:()=>bridge.openModal('apiModal'),dbExport:exportAll,dbTopics:()=>bridge.showPane('inspect')}))on(id,'click',fn);
       for(const [btn,modal] of Object.entries({dbKnowledge:'knowledgeModal',dbPersonas:'personaModal',dbSelling:'sellingPointModal',dbPrompt:'promptModal',dbScene:'sceneModal',dbPurpose:'purposeModal'}))on(btn,'click',()=>bridge.openModal(modal));
       on('edUrl','input',sourceLink);
       on('edUrl','keydown',e=>{if(e.key==='Enter'){e.preventDefault();loadSource();}});
@@ -774,18 +860,19 @@
         try {
           if(pick.dataset.task==='inspect')return inspectTopic(topic);
           if(pick.dataset.task==='edit')return editTopic(topic);
-          if(pick.dataset.task==='report')return showReport(topic,topic.plan,'已保存 '+String(topic.inspected||'').slice(0,10));
-          if(pick.dataset.task==='write'){
-            if(active||cmsSubmitting)throw new Error('请先等待当前任务结束。');
-            if(val('edResult').trim()&&!confirm('切换二创选题会清空审稿框，请确认已保存。'))return;
-            clearDraft();set('edChannel','official');cmsVisibility();set('edTopic',topic.id);chooseCategory();
-            set('edMaterial','');set('edUrl','');readFrom='';
-            materialVersion++;pendingMaterial=null;sourceLink();sourceFeedback('idle','读取成功后，正文会填入步骤 03。');
-            set('edEvidence','');display('edInputStatus','已关联选题，请填写实际素材和已核实得宝证据。');
-            loadCmsCategories();
-            return bridge.showPane('rewrite');
+          if(pick.dataset.task==='report'){
+            if(active||reportSaving)throw new Error('请先等待当前任务结束。');
+            return showReport(topic,{state:'saved',text:topic.plan,context:stores[topic.store],url:topic.source,
+              message:'已保存 '+String(topic.inspected||'').slice(0,10)+'。可带这份计划去二创。'},true);
           }
-          if(pick.dataset.task==='delete'&&confirm('删除选题「'+topic.title+'」？')){await db.delete('topics',topic.id);await refresh();}
+          if(pick.dataset.task==='write')return startTopicRewrite(topic);
+          if(pick.dataset.task==='delete'){
+            if(active?.kind==='inspect'||reportSaving)throw new Error('请先等待巡检或保存结束。');
+            if(!confirm('删除选题「'+topic.title+'」？'))return;
+            await db.delete('topics',topic.id);
+            if(inspection?.id===topic.id){inspection=null;syncInspection();}
+            await refresh();
+          }
         }catch(e){notifyError('tgStatus',e);}
       });
       on('dbDrafts','click',async e=>{
@@ -815,14 +902,18 @@
       view=next;
       if(next!=='library')returnAfterConnect=false;
       if(next==='original')return;
+      if(next==='inspect')inspectContext();
       if(next==='rewrite'&&val('edChannel')==='official'&&catalogState==='idle')loadCmsCategories();
       try {await refresh();}
       catch(e){notifyError(view==='inspect'?'tgStatus':view==='rewrite'?'edInputStatus':'dbStatus',e);}
     }
-    markup();bind();showSections();
-    for(const id of ['edStop','tgStop'])by(id).disabled=true;
+    markup();bind();showSections();syncInspection();
+    by('edStop').disabled=true;
     init().catch(e=>notifyError('dbStatus',e));
-    return {show,saveWriting,busy:()=>!!active,storeChanged:()=>{if(!draftStore)display('edDraftContext',bridge.getStore().name);}};
+    return {show,saveWriting,busy:()=>!!active,apiChanged:inspectContext,storeChanged:()=>{
+      if(!draftStore)display('edDraftContext',bridge.getStore().name);
+      inspectContext();
+    }};
   }
   const api={mountDesk,BRAND,FAQ,sourceFor,seedTopics,channels,sourceURL,cleanText,editorialMessages,planPersona,createDatabase,fetchMaterial,htmlMaterial,docxMaterial,readSiteCatalog};
   if(typeof module!=='undefined' && module.exports)module.exports=api;else root.DebaoEditorial=api;
