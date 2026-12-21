@@ -64,9 +64,31 @@ Remove-Item Env:DEBAO_CMS_KEY
 
 ## 批量审核和本地草稿
 
-批次结束后可展开每篇查看状态与正文，按需只复制、只重试或只生成其中一篇。重试沿用该篇原本的写作设置，并使用目前的 API 设置。发布前请人工审核门店价格、营业资质、护理信息和竞品描述。
+批量只需点击一次。每篇按同一目标写作，首篇为空时仍会继续处理其余篇目。鉴权、限额或共同的接口配置出错时会暂停，以免继续发出无效请求。每篇每轮最多尝试一次自动补写，可能增加用量。
+
+批次结束后，「批量下载完整稿」将达到所选篇幅并正常结束的文稿合并为一个 Markdown。「导出全部结果与状态」同时包含失败、截断和篇幅待核记录。篇幅以正文中的文字和数字估算，排除标题、独立标签及来源段。短视频脚本按脚本格式审阅。「批量补齐」只处理尚未完成的稿件，沿用原篇幅与提示，使用当前 API。展开逐篇审稿可检查或复制各稿。发布前仍需人工核对门店价格、营业资质、护理信息和竞品描述。
 
 点「保存本地草稿」可把当前结果留在这台浏览器。只保存一个草稿，下一次保存会覆盖它。草稿不包含 API Key、模型配置或提示词，所以重新打开后可恢复、查看和复制，不会自动发送任何模型请求。
+
+## 腾讯云 AI 生成识别
+
+在原创单篇、批量或二创结果点击「AI 与渠道预审」。预审在浏览器内按渠道提示绝对化宣传、医疗承诺、站外导流、诱导分享、隐私和信源等待核事项。它无法判断平台是否会通过。
+
+AI 识别用腾讯云文本内容安全 [AI 生成识别](https://cloud.tencent.com/document/product/1124/118694) 和 [TextModeration API](https://cloud.tencent.com/document/api/1124/51860) 的 `TEXT_AIGC`。展示的是腾讯云对送检文本的分数。它无法判断正文中 AI 生成部分的比例。建议每篇提交 350–2,000 字。单篇可以编辑送检样本，篇幅过短的结果会标注。
+
+生产接入使用 [腾讯云官方 Node.js SDK](https://github.com/TencentCloud/tencentcloud-sdk-nodejs)。需要先在腾讯云开通 AI 生成识别，取该检测应用的 BizType，并使用仅有该服务所需权限的凭据。以下 PowerShell 仅在本机运行凭据和 SDK。
+
+```powershell
+npm install --no-save --package-lock=false tencentcloud-sdk-nodejs-tms@4.1.339
+$env:TENCENTCLOUD_SECRET_ID = Read-Host "腾讯云 SecretId"
+$env:TENCENTCLOUD_SECRET_KEY = Read-Host "腾讯云 SecretKey" -MaskInput
+$env:DEBAO_TMS_BIZ_TYPE = Read-Host "AI 生成识别 BizType"
+node tms-bridge.cjs
+```
+
+使用终端生成的本机配对码。只有点击「发送检测」才会把选择的文稿提交腾讯云，可能按篇计费。密钥不进入网页、仓库或写作备份。端口为本机 8798，与官网连接独立。
+
+开源方向可参考 [LLM-Detector](https://github.com/JichengTech/LLM-Detector) 的中文研究，以及 [Fast-DetectGPT](https://github.com/baoguangsheng/fast-detect-gpt) 的检测方法。直接替换为开源方案前，应先使用母婴行业的人工、机器和混合编辑样稿评估中文误判率。
 
 ## 本地验证
 
