@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {sourceURL,sourceFor,cleanText,seedTopics,channels,planPersona,editorialMessages,fetchMaterial,docxMaterial,createDatabase}=require('../editorial.js');
+const {sourceURL,sourceFor,cleanText,seedTopics,channels,planPersona,editorialMessages,fetchMaterial,docxMaterial,createDatabase,readSiteCatalog}=require('../editorial.js');
 
 test('GEO topic list contains the eight plan items and keeps unconfirmed facts explicit',()=>{
   const topics=seedTopics();
@@ -90,6 +90,59 @@ test('CMS draft conversion keeps HTML inert and forces pending review',()=>{
 
 const cmsRow=(id,typename,parent_id=0,current_channel=1,is_hidden=0)=>
   ({id,typename,parent_id,current_channel,is_hidden});
+
+test('category picker reads live without write credentials and falls back to a dated snapshot',async()=>{
+  const snapshot=require('../site-categories.json');
+  const newer={site:snapshot.site,time:Date.now(),categories:[{id:80,name:'服务项目 / 新增栏目'}]};
+  const calls=[];
+  let liveData=newer;
+  const fetcher=async(url,request)=>{
+    calls.push(url);
+    assert.equal(request.credentials,'omit');
+    assert.equal(request.headers,undefined);
+    assert.equal(request.redirect,'error');
+    if(url.endsWith('/public-catalog'))return liveData?Response.json(liveData):new Response('',{status:503});
+    return Response.json(snapshot);
+  };
+  const fresh=await readSiteCatalog(fetcher);
+  assert.equal(fresh.live,true);
+  assert.deepEqual(fresh.categories,newer.categories);
+  assert.equal(calls.length,1);
+  for(const unavailable of [null,{...newer,site:'https://example.test'},{...newer,categories:[...newer.categories,...newer.categories]}]){
+    liveData=unavailable;
+    const backup=await readSiteCatalog(fetcher);
+    assert.equal(backup.live,false);
+    assert.equal(backup.time,snapshot.time);
+    assert.deepEqual(backup.categories,snapshot.categories);
+  }
+});
+
+test('read-only public catalog omits hidden and unrelated metadata and cannot write drafts',async t=>{
+  const {createBridge,SITE}=require('../cms-bridge.cjs');
+  const origin='https://kotchsteeber-blip.github.io';
+  const received=[];
+  let name='专业护理';
+  const server=createBridge({token:'',call:null,readCatalog:async action=>{
+    received.push(action);
+    if(action==='cms_site_info')return {web_basehost:SITE,secretProperty:'never reflected'};
+    if(action==='cms_arctype_list')return [cmsRow(7,'服务项目',0,6),cmsRow(10,name,7),cmsRow(12,'隐蔽栏目',7,1,1)];
+    throw new Error('write attempted');
+  }});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const url='http://127.0.0.1:'+server.address().port;
+  assert.equal((await fetch(url+'/public-catalog')).status,403);
+  assert.equal((await fetch(url+'/public-catalog',{headers:{Origin:'https://example.test'}})).status,403);
+  const first=await (await fetch(url+'/public-catalog',{headers:{Origin:origin}})).json();
+  assert.deepEqual(Object.keys(first).sort(),['categories','site','time']);
+  assert.equal(first.categories[0].name,'服务项目 / 专业护理');
+  name='护理与交接';
+  const second=await (await fetch(url+'/public-catalog',{headers:{Origin:origin}})).json();
+  assert.deepEqual(second.categories,[{id:10,name:'服务项目 / 护理与交接'}]);
+  const noWrite=await fetch(url+'/draft',{method:'POST',headers:{Origin:origin,Authorization:'Bearer fake'}});
+  assert.equal(noWrite.status,401);
+  assert.deepEqual(received,['cms_site_info','cms_arctype_list','cms_site_info','cms_arctype_list']);
+});
 
 test('material helper accepts public Meipian article URLs only and returns just the article fragment',async t=>{
   const {createBridge,publicMaterial}=require('../cms-bridge.cjs');
