@@ -217,6 +217,7 @@
     let initialized, view='', topics=[], drafts=[], writingSaved=false, writeQueue=Promise.resolve(), writingTouched=false;
     let active=null, draftId='', draftStore='', linkedTopic='', inspectResult='', inspectId='', readFrom='', renderTickets=0;
     let cmsKey='', cmsSections=[], cmsReceipt=null, cmsSubmitting=false;
+    let categoryId='', catalogState='idle', catalogEpoch=0, returnAfterConnect=false;
 
     function markup() {
       by('studio-rewrite').innerHTML='<section class="editor-area">'+head('02 / EDITORIAL','素材二创','带着来源写作。素材与门店证据分别填写，成稿先审阅再送审。')+
@@ -232,11 +233,12 @@
         field('edResult','可编辑文稿',ta('edResult','二创结果会出现在这里，也可手动编辑。','editor-copy',48000))+
         '<p class="editor-status" id="edResultStatus" role="status"></p><div class="editor-actions">'+btn('edSave','保存文稿','primary')+
         btn('edCopy','复制')+btn('edDownload','下载 Markdown')+'</div>'+
-        '<div id="edCms" class="topic-edit" hidden><h3>送审到得宝官网</h3><p class="field-note">连接后可把审核稿写入核实过的文章栏目，官网保持待审核状态。</p>'+
-        field('edTarget','目标栏目',inp('edTarget','未连接时用于本地审核包'),req)+
-        field('edCategory','官网可写栏目',sel('edCategory',option('','先连接官网')),req)+
+        '<div id="edCms" class="topic-edit" hidden><h3>送审到得宝官网</h3><p class="field-note">选择官网的文章栏目。稿件写入后保持待审核状态。</p>'+
+        field('edCategory','目标栏目','<select id="edCategory" aria-describedby="edCatalogStatus">'+option('','请先连接官网')+'</select>',req)+
+        '<p id="edCatalogStatus" class="editor-status" role="status">连接官网后会读取最新栏目。</p>'+
         '<label class="field-note"><input type="checkbox" id="edApproved"> 我已核对门店、事实、来源和发布红线</label>'+
-        '<div class="editor-actions">'+btn('edSync','写入官网待审核','primary')+btn('edPackage','导出本地审核包')+btn('edConnect','设置官网连接','quiet')+'</div></div></section></div></section>';
+        '<div class="editor-actions">'+btn('edSync','写入官网待审核','primary')+btn('edPackage','导出本地审核包')+
+        btn('edRefreshCategories','刷新栏目','quiet')+btn('edConnect','设置官网连接','quiet')+'</div></div></section></div></section>';
       const textFields=Object.entries(topicsFields).map(([key,label])=>field('tg-'+key,label,
         ['title','source','owner','evidenceDate'].includes(key) ? inp('tg-'+key,'',key==='source'?'url':key==='evidenceDate'?'date':'text',key==='source'?2000:160) : ta('tg-'+key,'','',2500),key==='title'?req:opt)).join('');
       by('studio-inspect').innerHTML='<section class="editor-area">'+head('03 / RESEARCH','选题巡检','先核对页面能提供的证据，再梳理下一批稿件和可拍素材。')+
@@ -307,29 +309,69 @@
       if(!response.ok)throw new Error(data.error||'官网连接未确认请求。');
       return data;
     }
+    const selectedCategory=()=>catalogState==='ready'?cmsSections.find(x=>x.id===categoryId):undefined;
     function showSections() {
-      const previous=val('edCategory');
-      by('edCategory').innerHTML=option('',cmsSections.length?'请选择并确认栏目':'先连接官网')+cmsSections.map(section=>option(section.id,section.name)).join('');
-      const suggested=previous || cmsSuggestions[val('edTopic')];
-      set('edCategory',cmsSections.some(x=>x.id===Number(suggested))?String(suggested):'');
-      by('edSync').disabled=!cmsSections.length || cmsSubmitting || !!cmsReceipt;
+      const ready=catalogState==='ready', loading=catalogState==='loading';
+      const placeholder=loading?'正在读取官网栏目…':ready?(cmsSections.length?'请选择目标栏目':'暂无可写文章栏目'):
+        catalogState==='error'?'栏目读取失败': '请先连接官网';
+      by('edCategory').innerHTML=option('',placeholder)+(ready?cmsSections.map(section=>option(section.id,section.name)).join(''):'');
+      set('edCategory',selectedCategory()?.id);
+      by('edCategory').disabled=!ready || !cmsSections.length || cmsSubmitting || !!cmsReceipt;
+      by('edSync').disabled=!selectedCategory() || !!active || cmsSubmitting || !!cmsReceipt;
+      by('edRefreshCategories').hidden=!cmsKey;
+      by('edRefreshCategories').disabled=loading || cmsSubmitting;
+      by('edPackage').disabled=loading || !!active || cmsSubmitting;
+      for(const id of ['edChannel','edTopic','edResult','edApproved'])by(id).disabled=cmsSubmitting;
+      by('cmsConnect').disabled=loading || cmsSubmitting;
+      by('cmsDisconnect').disabled=cmsSubmitting;
     }
-    function chooseCategory() {
-      set('edCategory','');showSections();
+    function chooseCategory(id=cmsSuggestions[val('edTopic')]) {
+      categoryId=Number.isSafeInteger(id)?id:'';
       by('edApproved').checked=false;
+      showSections();
+    }
+    async function loadCmsCategories(key=cmsKey) {
+      if(!key || catalogState==='loading' || cmsSubmitting)return false;
+      const epoch=++catalogEpoch;
+      const previousName=selectedCategory()?.name;
+      const message=(text)=>{display('edCatalogStatus',text);display('cmsStatus',text);};
+      catalogState='loading';showSections();message('正在读取官网最新栏目…');
+      try {
+        const result=await cmsCall('catalog',{},key);
+        if(epoch!==catalogEpoch)return false;
+        if(result.site!==BRAND || !Array.isArray(result.categories))throw new Error('未能确认官网站点及栏目列表。');
+        const categories=result.categories.filter(x=>Number.isSafeInteger(x?.id)&&x.id>0&&typeof x.name==='string'&&x.name.trim());
+        const current=categories.find(x=>x.id===categoryId);
+        const removed=!!categoryId&&!current;
+        if(removed)categoryId='';
+        if(removed||(previousName&&previousName!==current?.name))by('edApproved').checked=false;
+        cmsKey=key;cmsSections=categories;catalogState='ready';
+        message((categories.length?'已更新 '+categories.length+' 个官网可写文章栏目。':'官网暂无可写的文章栏目。')+
+          (removed?'原目标栏目已不可选，请重新选择。':'')+(!categories.length?'仍可导出未分配栏目的本地审核包。':''));
+        return true;
+      }catch(e){
+        if(epoch!==catalogEpoch)return false;
+        cmsSections=[];catalogState='error';by('edApproved').checked=false;
+        message((e?.message||'读取官网栏目失败。')+' '+(cmsKey?'可刷新栏目或重新配对。':'请检查官网连接设置后重试。'));
+        return false;
+      }finally{if(epoch===catalogEpoch)showSections();}
     }
     async function connectCms() {
-      by('cmsConnect').disabled=true;
-      try {
-        const key=val('cmsPair').trim();
-        if(!key)throw new Error('请填本机会话配对码。');
-        const result=await cmsCall('catalog',{},key);
-        if(result.site!==BRAND || !Array.isArray(result.categories))throw new Error('站点身份不匹配。');
-        cmsKey=key;cmsSections=result.categories.filter(x=>Number.isSafeInteger(x?.id)&&typeof x.name==='string');
-        set('cmsPair','');showSections();
-        display('cmsStatus','已连接「'+result.name+'」，读到 '+cmsSections.length+' 个可写文章栏目。');
-      }catch(e){notifyError('cmsStatus',e);}
-      finally{by('cmsConnect').disabled=false;}
+      if(catalogState==='loading'||cmsSubmitting)return;
+      const key=val('cmsPair').trim();
+      if(!key){display('cmsStatus','请填本机会话配对码。');return;}
+      if(!await loadCmsCategories(key))return;
+      set('cmsPair','');
+      const back=returnAfterConnect&&view==='library'&&val('edChannel')==='official';
+      returnAfterConnect=false;
+      if(back)bridge.showPane('rewrite');
+    }
+    function disconnectCms() {
+      if(cmsSubmitting)return;
+      catalogEpoch++;cmsKey='';cmsSections=[];catalogState='idle';showSections();
+      by('edApproved').checked=false;
+      display('cmsStatus','已断开本机连接。');
+      display('edCatalogStatus','连接官网后会读取最新栏目。');
     }
     function drawTopics() {
       const q=val('tgQuery').trim().toLowerCase(), status=val('tgFilter');
@@ -391,13 +433,14 @@
       finally{set('edFile','');}
     }
     function apiJob() {
-      if (active || bridge.isGenerating()) throw new Error('请等待当前任务结束，或先停止该任务。');
+      if (active || cmsSubmitting || bridge.isGenerating()) throw new Error('请等待当前任务结束，或先停止该任务。');
       let config;
       try {config=bridge.getApiSettings();} catch(e){bridge.openModal('apiModal');throw new Error('请先保存并启用 API 配置。');}
       const job={config,stop:new AbortController()};
       active=job;
       for(const id of ['edGenerate','tgNew','edSave','edPackage','tgKeep','edRead'])by(id).disabled=true;
       for(const id of ['edStop','tgStop'])by(id).disabled=false;
+      showSections();
       return job;
     }
     function endJob(job) {
@@ -405,6 +448,7 @@
       active=null;
       for(const id of ['edGenerate','tgNew','edSave','edPackage','tgKeep','edRead'])by(id).disabled=false;
       for(const id of ['edStop','tgStop'])by(id).disabled=true;
+      showSections();
     }
     function health(text) {
       const issues=[];
@@ -433,7 +477,7 @@
           onStatus:state=>display('edResultStatus',state==='writing'?'正在接收稿件…':'已发出二创请求…'),
         });
         set('edResult',result.text);draftId='';draftStore=store.id;linkedTopic=topic?.id||'';cmsReceipt=null;
-        set('edChannel',channel);cmsVisibility();chooseCategory();
+        set('edChannel',channel);cmsVisibility();by('edApproved').checked=false;showSections();
         display('edDraftContext',store.name+' · '+channels[channel][0]);
         const warnings=health(result.text);
         display('edResultStatus',(result.finishReason==='length'?'稿件因字数上限截断，请继续审核。':'稿件已生成，请核对事实后保存。')+
@@ -448,34 +492,38 @@
         if(!text)throw new Error('没有可保存的文稿。');
         const channel=val('edChannel'), store=bridge.getStore();
         if(draftStore&&draftStore!==store.id)throw new Error('请切换回文稿所属门店再保存。');
-        const category=cmsSections.find(x=>x.id===Number(val('edCategory')));
-        const target=cleanText(category?.name || val('edTarget'),180);
-        if(review&&(channel!=='official'||!target||!by('edApproved').checked))throw new Error('请选官网渠道、填写目标栏目并勾选核验确认。');
+        const category=channel==='official'?selectedCategory():undefined;
+        const target=cmsReceipt?.category||category?.name||'';
+        const targetTypeid=cmsReceipt?.typeid||category?.id||null;
+        if(review&&(channel!=='official'||!by('edApproved').checked))throw new Error('请选官网渠道并勾选核验确认。');
+        if(review&&!targetTypeid&&(sync||catalogState==='ready'&&cmsSections.length))throw new Error('请从列表选择目标栏目。');
         if(review&&health(text).length)throw new Error(health(text).join('、')+'，处理后再送审。');
         await init();
         const source=val('edUrl').trim()?sourceURL(val('edUrl')):'';
         const record={id:draftId||uuid(), title:slugTitle(text),store:store.id,storeName:store.name,channel,text,
-          source,topic:linkedTopic||val('edTopic'),review,target:review?target:'',cms:cmsReceipt,updated:stamp()};
+          source,topic:linkedTopic||val('edTopic'),review,target,targetTypeid,cms:cmsReceipt,updated:stamp()};
         await db.put('drafts',record);draftId=record.id;draftStore=store.id;
         if(review&&!sync)download(JSON.stringify({version:1,site:BRAND,operation:'draft-review',...record},null,2),'得宝官网待送审-'+record.id+'.json','application/json');
-        if(!sync)display('edResultStatus',cmsReceipt?'已保存本机文稿。官网已有待审核记录。':review?'已保存待送审并导出审核包。尚未写入官网。':'文稿已保存到本机资料库。');
+        if(!sync)display('edResultStatus',cmsReceipt?'已保存本机文稿。官网已有待审核记录。':review?
+          (target?'已导出审核包。目标栏目 '+target+'。':'已导出本地审核包。目标栏目待分配。')+' 尚未写入官网。':'文稿已保存到本机资料库。');
         await refresh();
         return record;
       } catch(e){notifyError('edResultStatus',e);}
     }
     async function syncDraft() {
-      if(cmsSubmitting || cmsReceipt)return;
+      if(active || cmsSubmitting || cmsReceipt)return;
       cmsSubmitting=true;showSections();
       try {
-        const typeid=Number(val('edCategory'));
-        if(!cmsKey || !cmsSections.some(x=>x.id===typeid))throw new Error('请先连接官网并确认目标栏目。');
+        const category=selectedCategory();
+        if(!cmsKey || !category)throw new Error('请先连接官网并确认目标栏目。');
+        const typeid=category.id;
         const record=await saveDraft(true,true);
         if(!record)return;
         display('edResultStatus','正在写入得宝官网待审核…');
-        const receipt=await cmsCall('draft',{id:record.id,title:record.title,text:record.text,site:BRAND,typeid,approved:true});
+        const receipt=await cmsCall('draft',{id:record.id,title:record.title,text:record.text,site:BRAND,typeid,category:category.name,approved:true});
         if(receipt.site!==BRAND||receipt.typeid!==typeid||receipt.status!=='review'||!Number.isSafeInteger(receipt.aid))throw new Error('官网未确认待审核，请先到后台查询。');
         cmsReceipt=receipt;
-        await db.put('drafts',{...record,cms:receipt});
+        await db.put('drafts',{...record,target:receipt.category,cms:receipt});
         display('edResultStatus','官网已确认待审核。稿件编号 '+receipt.aid+'，栏目 '+receipt.category+'。尚未公开发布。');
         await refresh();
       }catch(e){notifyError('edResultStatus',e);}
@@ -577,7 +625,9 @@
           .map(x=>({id:cleanText(x.id,120),title:cleanText(x.title,110),store:x.store==='debao'?'debao':'nanjiao',storeName:cleanText(x.storeName,100),
             cms:x.cms?.site===BRAND && x.cms.status==='review' && Number.isSafeInteger(x.cms.aid)?
               {site:BRAND,status:'review',aid:x.cms.aid,typeid:Number(x.cms.typeid),category:cleanText(x.cms.category,80)}:null,
-            channel:x.channel,text:cleanText(x.text,48000),source:cleanText(x.source,2000),topic:cleanText(x.topic,120),target:cleanText(x.target,180),review:!!x.review,updated:cleanText(x.updated,40)||stamp()}));
+            channel:x.channel,text:cleanText(x.text,48000),source:cleanText(x.source,2000),topic:cleanText(x.topic,120),
+            target:cleanText(x.target,1000),targetTypeid:Number.isSafeInteger(x.targetTypeid)&&x.targetTypeid>0?x.targetTypeid:null,
+            review:!!x.review,updated:cleanText(x.updated,40)||stamp()}));
         await init();await db.restore({topics:cleanTopics,drafts:cleanDrafts});
         bridge.restoreWriting(data.writing);await writeQueue;await refresh();
         display('dbStatus','题库、文稿和门店资料已恢复。');
@@ -586,21 +636,25 @@
     }
     function clearDraft() {
       draftId='';draftStore='';linkedTopic='';cmsReceipt=null;
-      set('edResult','');set('edTarget','');by('edApproved').checked=false;
+      set('edResult','');chooseCategory('');
       display('edDraftContext','');
     }
     function bind() {
       const on=(id,type,fn)=>by(id).addEventListener(type,fn);
       for(const [id,fn] of Object.entries({edRead:loadSource,edGenerate:rewrite,edStop:()=>active?.stop.abort(),
-        edSave:()=>saveDraft(false),edPackage:()=>saveDraft(true),edSync:syncDraft,edConnect:()=>bridge.showPane('library'),
-        cmsConnect:connectCms,cmsDisconnect:()=>{cmsKey='';cmsSections=[];showSections();display('cmsStatus','已断开本机连接。');},
+        edSave:()=>saveDraft(false),edPackage:()=>saveDraft(true),edSync:syncDraft,
+        edConnect:()=>{returnAfterConnect=true;bridge.showPane('library');},
+        edRefreshCategories:()=>loadCmsCategories(),cmsConnect:connectCms,cmsDisconnect:disconnectCms,
         edCopy:()=>navigator.clipboard.writeText(val('edResult')).then(()=>display('edResultStatus','已复制文稿。')).catch(e=>notifyError('edResultStatus',e)),
         edDownload:()=>{if(val('edResult').trim())download(val('edResult'),'得宝编辑稿.md');},tgNew:()=>editTopic(),tgSave:saveTopic,tgClose:()=>{by('tgEdit').open=false;},
         tgKeep:keepReport,tgStop:()=>active?.stop.abort(),dbExport:exportAll,dbTopics:()=>bridge.showPane('inspect')}))on(id,'click',fn);
       for(const [btn,modal] of Object.entries({dbKnowledge:'knowledgeModal',dbPersonas:'personaModal',dbSelling:'sellingPointModal',dbPrompt:'promptModal',dbScene:'sceneModal',dbPurpose:'purposeModal'}))on(btn,'click',()=>bridge.openModal(modal));
-      on('edFile','change',loadFile);on('edChannel','change',()=>{by('edApproved').checked=false;cmsVisibility();});
-      on('edTopic','change',chooseCategory);
-      on('edCategory','change',()=>{by('edApproved').checked=false;});
+      on('edFile','change',loadFile);on('edChannel','change',()=>{
+        by('edApproved').checked=false;cmsVisibility();
+        if(val('edChannel')==='official'&&cmsKey)loadCmsCategories();
+      });
+      on('edTopic','change',()=>chooseCategory());
+      on('edCategory','change',()=>chooseCategory(Number(val('edCategory'))||''));
       on('edResult','input',()=>{by('edApproved').checked=false;});
       on('tgQuery','input',drawTopics);on('tgFilter','change',drawTopics);on('dbQuery','input',drawDrafts);on('dbImport','change',restoreAll);
       on('tgRows','click',async e=>{
@@ -611,11 +665,12 @@
           if(pick.dataset.task==='edit')return editTopic(topic);
           if(pick.dataset.task==='report')return showReport(topic,topic.plan,'已保存 '+String(topic.inspected||'').slice(0,10));
           if(pick.dataset.task==='write'){
-            if(active)throw new Error('请先等待当前任务结束。');
+            if(active||cmsSubmitting)throw new Error('请先等待当前任务结束。');
             if(val('edResult').trim()&&!confirm('切换二创选题会清空审稿框，请确认已保存。'))return;
             clearDraft();set('edChannel','official');cmsVisibility();set('edTopic',topic.id);chooseCategory();
             set('edMaterial','');set('edUrl','');readFrom='';
             set('edEvidence','');display('edInputStatus','已关联选题，请填写实际素材和已核实得宝证据。');
+            if(cmsKey)loadCmsCategories();
             return bridge.showPane('rewrite');
           }
           if(pick.dataset.task==='delete'&&confirm('删除选题「'+topic.title+'」？')){await db.delete('topics',topic.id);await refresh();}
@@ -625,14 +680,18 @@
         const pick=e.target.closest('button[data-task]'),draft=draftBy(pick?.dataset.key);
         if(!draft)return;
         try {
+          if(cmsSubmitting)throw new Error('请等待官网送审结束。');
           if(pick.dataset.task==='delete'&&confirm('删除该文稿？')){await db.delete('drafts',draft.id);if(draftId===draft.id)draftId='';return refresh();}
           if(pick.dataset.task==='open'){
             if(active)throw new Error('请先等待当前任务结束。');
             if(val('edResult').trim()&&!confirm('打开其他文稿会覆盖审稿框，请确认已保存。'))return;
             draftId=draft.id;draftStore=draft.store;linkedTopic=draft.topic;cmsReceipt=draft.cms||null;
-            set('edChannel',draft.channel);set('edResult',draft.text);set('edTarget',draft.target);set('edUrl',draft.source);
+            set('edChannel',draft.channel);set('edResult',draft.text);set('edUrl',draft.source);
             set('edMaterial','');set('edEvidence','');readFrom='';
-            set('edTopic',topicBy(draft.topic)?draft.topic:'');chooseCategory();cmsVisibility();
+            set('edTopic',topicBy(draft.topic)?draft.topic:'');
+            const storedCategory=draft.cms?.typeid||draft.targetTypeid||cmsSections.find(x=>x.name===draft.target)?.id;
+            chooseCategory(storedCategory);cmsVisibility();
+            if(draft.channel==='official'&&cmsKey)loadCmsCategories();
             display('edDraftContext',draft.storeName+' · '+channels[draft.channel][0]);
             bridge.showPane('rewrite');
           }
@@ -641,6 +700,7 @@
     }
     async function show(next) {
       view=next;
+      if(next!=='library')returnAfterConnect=false;
       if(next==='original')return;
       try {await refresh();}
       catch(e){notifyError(view==='inspect'?'tgStatus':view==='rewrite'?'edInputStatus':'dbStatus',e);}
