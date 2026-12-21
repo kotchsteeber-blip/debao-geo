@@ -21,7 +21,9 @@ function loadApp(fetchImpl, initialStorage = {}) {
     const classes = new Set();
     const node = {
       value: '', textContent: '', innerHTML: '', hidden: false, disabled: false, style: {},
-      click() {}, addEventListener() {}, querySelector: element,
+      click() {}, listeners: {}, querySelector: element,
+      addEventListener(type, listener) { this.listeners[type] = listener; },
+      setAttribute(name, value) { this[name] = String(value); },
       classList: {
         add: c => classes.add(c), remove: c => classes.delete(c),
         toggle: (c, force) => force ? classes.add(c) : classes.delete(c),
@@ -57,6 +59,89 @@ function loadApp(fetchImpl, initialStorage = {}) {
 }
 
 const article = text => Response.json({ choices: [{ message: { content: text }, finish_reason: 'stop' }] });
+
+test('cold start previews four roles, search retains the selected role and expansion reveals all', () => {
+  const ui = loadApp();
+  const list = ui.element('personaList');
+  const count = () => (list.innerHTML.match(/data-persona-index=/g) || []).length;
+  assert.equal(count(), 4);
+  assert.deepEqual([...ui.storage.keys()], ['geoworkshop_data_version']);
+  ui.run('togglePersonaList()');
+  assert.equal(count(), ui.run('STORES.nanjiao.personas.length'));
+  assert.equal(ui.element('personaMoreBtn')['aria-expanded'], 'true');
+  ui.run('selectPersona(5); togglePersonaList()');
+  assert.equal(count(), 4);
+  assert.match(list.innerHTML, /data-persona-index="5" aria-pressed="true"/);
+  const search = value => ui.element('personaSearch').listeners.input({ target: { value } });
+  search(ui.run('STORES.nanjiao.personas[0].name'));
+  assert.match(list.innerHTML, /data-persona-index="0"/);
+  search('no-match-anywhere');
+  assert.equal(count(), 1);
+  assert.match(ui.element('personaCount').textContent, /0 \/ 0.*保留已选/);
+});
+
+test('startup defers advanced sections and inactive mode, and batch length drives the token budget', async () => {
+  const budgets = [];
+  const ui = loadApp(async (_, options) => {
+    budgets.push(JSON.parse(options.body).max_tokens);
+    return article('批量正文');
+  });
+  for (const id of ['competitorList', 'knowledgePickArea', 'batchStyleSelector', 'batchLengthChips']) {
+    assert.equal(ui.element(id).innerHTML, '');
+  }
+  for (const id of ['competitorOptions', 'knowledgeOptions']) {
+    const section = ui.element(id);
+    section.open = true;
+    section.listeners.toggle();
+  }
+  assert.ok(ui.element('competitorList').innerHTML);
+  assert.ok(ui.element('knowledgePickArea').innerHTML);
+  ui.run("setGenerationMode('batch'); selectLength('long')");
+  assert.ok(ui.element('batchStyleSelector').innerHTML);
+  assert.match(ui.element('batchLengthChips').innerHTML, /aria-pressed="true"/);
+  assert.equal(ui.element('generateBtn').hidden, true);
+  assert.equal(ui.element('batchGenerateBtn').hidden, false);
+  assert.equal(ui.element('batchAction').textContent, '生成 5 篇文章');
+  await ui.run('generateBatch()');
+  assert.deepEqual(budgets, Array(5).fill(ui.run('TOKEN_BUDGET.long')));
+  ui.run("setGenerationMode('single')");
+  assert.equal(ui.element('lengthChips').innerHTML, ui.element('batchLengthChips').innerHTML);
+  assert.match(ui.element('reviewContext').textContent, /批量/);
+});
+
+test('scene and platform updates leave roles and the completed article in place', async () => {
+  const ui = loadApp(async () => article('保留正文'));
+  await ui.run('selectPersona(0); selectSceneByIndex(0); generateArticle()');
+  const before = ui.element('reviewContext').textContent;
+  for (const [id, property] of [['personaList', 'innerHTML'], ['resultArea', 'textContent']]) {
+    Object.defineProperty(ui.element(id), property, { writable: false });
+  }
+  ui.run('selectSceneByIndex(1); selectStyleByIndex(1)');
+  assert.equal(ui.element('resultArea').textContent, '保留正文');
+  assert.equal(ui.element('reviewContext').textContent, before);
+  ui.run("setGenerationMode('batch')");
+  assert.match(ui.element('reviewContext').textContent, /单篇/);
+});
+
+test('older custom roles survive migration without duplicating built-in roles', () => {
+  const custom = { name: '手动添加', tagline: '已保存角色' };
+  const ui = loadApp(undefined, { geoworkshop_personas: JSON.stringify({ nanjiao: [custom] }) });
+  const roles = JSON.parse(ui.storage.get('geoworkshop_personas')).nanjiao;
+  assert.deepEqual(roles[0], custom);
+  assert.equal(roles.length, ui.run('buildDefaultStoreData().nanjiao.personas.length') + 1);
+  const reopened = loadApp(undefined, Object.fromEntries(ui.storage));
+  assert.equal(reopened.run('STORES.nanjiao.personas.length'), roles.length);
+});
+
+test('cancelled API changes are discarded and unrelated edits do not overwrite the saved endpoint', () => {
+  const ui = loadApp();
+  ui.run('saveApiSettings()');
+  const endpoint = ui.element('apiEndpoint').value;
+  ui.element('apiEndpoint').value = 'https://other.test/v1';
+  ui.run('saveToStorage(); cancelApiSettings()');
+  assert.equal(ui.element('apiEndpoint').value, endpoint);
+  assert.equal(ui.element('apiState').textContent, 'API 已配置');
+});
 
 test('single generation renders article with original store and cleans up controls', async () => {
   const ui = loadApp(async () => article('## 标题\n南郊正文\n#广州得宝月子中心 #得宝月子中心南郊店 #番禺月子中心'));
