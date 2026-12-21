@@ -2,6 +2,48 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {sourceURL,sourceFor,cleanText,seedTopics,channels,planPersona,editorialMessages,fetchMaterial,docxMaterial,createDatabase,readSiteCatalog}=require('../editorial.js');
+const {channelRisks,tmsIdentify}=require('../editorial.js');
+const {createTmsServer}=require('../tms-bridge.cjs');
+
+test('channel reminders do not imply approval and differ by publishing channel',()=>{
+  assert.match(channelRisks('看完加微信，保证恢复。','xhs').join(' '),/疗效.*站外/);
+  assert.match(channelRisks('转发即可领取，附资料来源。','gzh').join(' '),/诱导分享/);
+  assert.deepEqual(channelRisks('资料来源为官网门店页，待核价格。','other'),[]);
+});
+
+test('TMS readback sends explicit samples to the loopback bridge and validates the score',async()=>{
+  const result=await tmsIdentify('示例正文','mock-pair',async (url,req)=>{
+    assert.equal(url,'http://127.0.0.1:8798/ai-text');
+    assert.equal(req.credentials,'omit');
+    assert.equal(req.redirect,'error');
+    assert.equal(req.headers.Authorization,'Bearer mock-pair');
+    assert.deepEqual(JSON.parse(req.body),{text:'示例正文'});
+    return Response.json({provider:'Tencent Cloud TMS',score:71});
+  });
+  assert.equal(result,71);
+  await assert.rejects(tmsIdentify('示例','mock-pair',async()=>Response.json({provider:'Other',score:71})),/有效识别结果/);
+  await assert.rejects(tmsIdentify('字'.repeat(2001),'mock-pair',async()=>assert.fail('never send')),/2,000/);
+});
+
+test('TMS loopback bridge enforces origin and pairing and calls only the AI text strategy',async(t)=>{
+  const origin='https://kotchsteeber-blip.github.io';
+  const calls=[];
+  const server=createTmsServer({origin,bizType:'mock-biz',token:'mock-pair',tms:{
+    async TextModeration(args){calls.push(args);return {Score:71,Label:'AIGC',RequestId:'mock-request',Keywords:['discard']};}
+  }});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>server.close());
+  const url='http://127.0.0.1:'+server.address().port+'/ai-text';
+  const post=(sender,token,text)=>fetch(url,{method:'POST',
+    headers:{origin:sender,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({text})});
+  assert.equal((await post('https://other.invalid','mock-pair','测试')).status,403);
+  assert.equal((await post(origin,'bad','测试')).status,401);
+  assert.equal((await post(origin,'mock-pair','字'.repeat(2001))).status,400);
+  assert.equal(calls.length,0);
+  const res=await post(origin,'mock-pair','中文测试');
+  assert.deepEqual(await res.json(),{provider:'Tencent Cloud TMS',score:71,label:'AIGC',requestId:'mock-request'});
+  assert.deepEqual(calls,[{Type:'TEXT_AIGC',BizType:'mock-biz',SourceLanguage:'zh',Content:Buffer.from('中文测试').toString('base64')}]);
+});
 
 test('GEO topic list contains the eight plan items and keeps unconfirmed facts explicit',()=>{
   const topics=seedTopics();
