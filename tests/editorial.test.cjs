@@ -2,13 +2,60 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {sourceURL,sourceFor,cleanText,seedTopics,channels,planPersona,editorialMessages,fetchMaterial,docxMaterial,createDatabase,readSiteCatalog}=require('../editorial.js');
-const {channelRisks}=require('../editorial.js');
+const {publishPreflight,requestInspection,localInspectionPlan}=require('../editorial.js');
 const {auditText}=require('../local-audit.js');
 
-test('channel reminders do not imply approval and differ by publishing channel',()=>{
-  assert.match(channelRisks('看完加微信，保证恢复。','xhs').join(' '),/疗效.*站外/);
-  assert.match(channelRisks('转发即可领取，附资料来源。','gzh').join(' '),/诱导分享/);
-  assert.deepEqual(channelRisks('资料来源为官网门店页，待核价格。','other'),[]);
+test('channel preflight requires manual review and reports the relevant channel rules',()=>{
+  const clean='第一次参观时可问清当日开放区域。资料来源：门店预约须知。';
+  assert.deepEqual(publishPreflight(clean,'xhs'),{status:'verify',fixes:[],checks:[]});
+  assert.equal(publishPreflight(clean,'xhs',{confirmed:true}).status,'ready');
+  const risky=publishPreflight('看完加微信，保证恢复。','xhs',{confirmed:true});
+  assert.equal(risky.status,'revise');
+  assert.match(risky.fixes.join(' '),/疗效.*站外/);
+  assert.match(publishPreflight('转发即可领取。','gzh').fixes.join(' '),/诱导分享/);
+  assert.deepEqual(publishPreflight('转发即可领取。','xhs').fixes,[]);
+  assert.match(publishPreflight('带上合同，再核对报价。','xhs').checks.join(' '),/信源/);
+  assert.match(publishPreflight('待核价格。','other').checks.join(' '),/待核事项.*通用/);
+});
+
+test('preflight prioritizes draft completeness and keeps identifiers out of rule results',()=>{
+  const partial=publishPreflight('到店先看样板房。','xhs',{confirmed:true,incomplete:true});
+  assert.equal(partial.status,'revise');
+  assert.match(partial.fixes.join(' '),/未完整生成/);
+  const result=publishPreflight('预约电话 １３８１２３４５６７８，护理配置【待确认】。','gzh');
+  assert.equal(result.status,'revise');
+  assert.match(result.fixes.join(' '),/手机号.*待编辑/);
+  assert.doesNotMatch(JSON.stringify(result),/13812345678|１３８１２３４５６７８/);
+});
+
+test('inspection recovers from an empty reasoning stream without changing the selected profile',async()=>{
+  const config=Object.freeze({model:'deepseek-flash',stream:true,outputLimit:3600});
+  const prompt=[{role:'system',content:'四节计划'},{role:'user',content:'宝宝晚上和谁睡'}];
+  const calls=[]; let retryCount=0;
+  const api={async request(conf,input) {
+    calls.push({conf,input});
+    if(calls.length===1)throw Object.assign(new Error('empty'),{code:'empty',finishReason:'length',reasoningSeen:true});
+    return {text:'依据与行动清单',finishReason:'stop'};
+  }};
+  const result=await requestInspection(api,config,prompt,undefined,()=>retryCount++);
+  assert.equal(result.text,'依据与行动清单');
+  assert.deepEqual(calls.map(({conf,input})=>[conf.model,conf.stream,input.maxTokens,input.messages.length]),
+    [['deepseek-flash',true,2200,2],['deepseek-flash',false,3600,2]]);
+  assert.match(calls[1].input.messages[0].content,/500–750/);
+  assert.equal(retryCount,1);
+  assert.equal(config.stream,true);
+});
+
+test('inspection never retries filter or authentication errors and keeps fallback facts qualified',async()=>{
+  for(const code of ['filtered','auth','rate']) {
+    let count=0;
+    const api={async request(){count++;throw Object.assign(new Error(code),{code});}};
+    await assert.rejects(requestInspection(api,{stream:true},[],undefined),{code});
+    assert.equal(count,1);
+  }
+  const backup=localInspectionPlan(seedTopics()[0],'未能读取官网正文。','https://www.debaoyuezi.com/');
+  assert.match(backup,/本地备选计划[\s\S]*未能读取官网正文[\s\S]*班次、人员配置和费用按店核验/);
+  assert.equal((backup.match(/^## /gm)||[]).length,4);
 });
 
 test('local audit is deterministic, has bounded input and avoids scoring short or non-Chinese text',()=>{
