@@ -89,6 +89,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
 .collapse-body.show{display:block}
 
 /* 表单 */
+[hidden]{display:none!important}
 .form-group{margin-bottom:14px}
 .form-group label{display:block;font-size:13px;font-weight:600;color:var(--navy);margin-bottom:6px}
 .form-group select,.form-group input,.form-group textarea{width:100%;padding:8px 12px;border:1.5px solid var(--border);border-radius:6px;font-size:13px;font-family:inherit;background:#fff;transition:.2s}
@@ -314,10 +315,11 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
   <div class="panel right-panel">
     <div class="panel-header">
       <h3>📄 生成结果</h3>
-      <div style="display:flex;gap:6px">
+      <div style="display:flex;flex-wrap:wrap;gap:6px">
         <button class="btn btn-sm btn-outline" onclick="copyResult()">📋 复制</button>
         <button class="btn btn-sm btn-outline" onclick="downloadResult()">💾 下载</button>
-        <button class="btn btn-sm btn-outline" onclick="regenerate()">🔄 重试</button>
+        <button class="btn btn-sm btn-outline" id="retryBtn" onclick="regenerate()">🔄 重试</button>
+        <button class="btn btn-sm btn-outline" id="cancelBtn" onclick="cancelGeneration()" hidden>停止</button>
       </div>
     </div>
     <div class="panel-body">
@@ -325,6 +327,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
         <div class="spinner"></div>
         <div style="font-size:13px;color:var(--text-light)">正在为你种草...</div>
       </div>
+      <p id="generationStatus" role="status" style="font-size:13px;color:var(--text-light);margin-bottom:8px" hidden></p>
       <div class="result-area" id="resultArea"></div>
       <div class="check-list" id="checkList"></div>
     </div>
@@ -371,20 +374,36 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
   <div class="modal">
     <h3>⚙️ API 设置</h3>
     <div class="form-group">
-      <label>API 地址（OpenAI兼容接口完整路径）</label>
+      <label for="apiEndpoint">API 地址（OpenAI Chat Completions）</label>
       <input type="text" id="apiEndpoint" placeholder="https://api.openai.com/v1/chat/completions">
     </div>
     <div class="form-group">
-      <label>API Key</label>
-      <input type="password" id="apiKey" placeholder="sk-...">
+      <label for="apiKey">API Key</label>
+      <input type="password" id="apiKey" placeholder="sk-..." autocomplete="off" spellcheck="false">
     </div>
     <div class="form-group">
-      <label>模型名称</label>
-      <input type="text" id="apiModel" placeholder="gpt-4o / deepseek-chat / claude-3-opus...">
+      <label for="apiModel">模型名称</label>
+      <input type="text" id="apiModel" placeholder="填写服务商控制台提供的模型 ID">
     </div>
-    <div class="api-key-hint">💡 支持所有 OpenAI 兼容接口（DeepSeek、豆包、通义千问等）。API Key 仅存储在浏览器本地。端点地址需填完整路径，如 https://xxx/v1/chat/completions</div>
+    <div class="form-group">
+      <label for="apiResponseMode">响应模式</label>
+      <select id="apiResponseMode">
+        <option value="stream">流式显示（推荐）</option>
+        <option value="json">完整响应（流式异常时可试用）</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="apiTokenField">输出上限参数</label>
+      <select id="apiTokenField">
+        <option value="max_tokens">max_tokens（多数兼容接口）</option>
+        <option value="max_completion_tokens">max_completion_tokens（部分 OpenAI 模型）</option>
+      </select>
+    </div>
+    <div class="api-key-hint">此页面直接连接你填写的服务商。服务商必须允许浏览器跨域请求。密钥保存在当前浏览器，配置导出时会省略。连接测试会发送一条简短请求，可能产生少量费用。</div>
     <button class="btn btn-primary" onclick="saveApiSettings()">💾 保存设置</button>
+    <button class="btn btn-outline" id="apiTestBtn" onclick="testApiConnection()">测试连接</button>
     <button class="btn btn-outline" onclick="closeModal('apiModal')" style="margin-left:8px">取消</button>
+    <p id="apiTestStatus" role="status" style="white-space:pre-wrap;font-size:13px;margin-top:8px" hidden></p>
   </div>
 </div>
 
@@ -578,6 +597,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
 
 <div class="toast" id="toast"></div>
 
+<script src="./api-client.js"></script>
 <script>
 // ===== 通用角色库（跨门店复用） =====
 function buildCommonPersonas(storeId) {
@@ -886,7 +906,7 @@ const COMPARE_MODES = [
 ];
 
 // ===== 版本与状态管理 =====
-const APP_VERSION = 'v3.1';
+const APP_VERSION = 'v3.2';
 const DATA_VERSION = 3; // 数据结构版本，升级时增加
 
 let currentStore = 'nanjiao';
@@ -900,6 +920,10 @@ let selectedStyle = 'xhs';
 let selectedSellingPoints = [];
 let selectedBatchCount = 5;
 let lastResult = '';
+let lastResultContext = null;
+let activeGeneration = null;
+let lastGenerationMode = 'single';
+const API_SETTING_IDS = ['apiEndpoint', 'apiKey', 'apiModel', 'apiResponseMode', 'apiTokenField'];
 // 竞品状态
 let selectedCompetitors = [];
 let compareMode = 'horizontal';
@@ -939,33 +963,42 @@ function init() {
   document.getElementById('knowledgeCollapseBody').classList.remove('show');
 }
 
+function readSavedData(key) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || '{}');
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  } catch {
+    return {};
+  }
+}
+
 function loadFromStorage() {
   const savedVersion = parseInt(localStorage.getItem('geoworkshop_data_version') || '0');
   const needsMigration = savedVersion < DATA_VERSION;
 
-  ['apiEndpoint','apiKey','apiModel'].forEach(k => {
+  API_SETTING_IDS.forEach(k => {
     const v = localStorage.getItem('geoworkshop_' + k);
     if (v) document.getElementById(k).value = v;
   });
   // 加载竞品
-  const savedComps = JSON.parse(localStorage.getItem('geoworkshop_competitors') || '{}');
+  const savedComps = readSavedData('geoworkshop_competitors');
   Object.keys(STORES).forEach(sid => {
-    if (savedComps[sid]) STORES[sid].competitors = savedComps[sid];
+    if (Array.isArray(savedComps[sid])) STORES[sid].competitors = savedComps[sid];
   });
   // 加载知识库
-  const savedKw = JSON.parse(localStorage.getItem('geoworkshop_knowledge') || '{}');
+  const savedKw = readSavedData('geoworkshop_knowledge');
   Object.keys(STORES).forEach(sid => {
-    if (savedKw[sid]) STORES[sid].knowledge = savedKw[sid];
+    if (Array.isArray(savedKw[sid])) STORES[sid].knowledge = savedKw[sid];
   });
   // 加载自定义提示词
-  const savedPrompts = JSON.parse(localStorage.getItem('geoworkshop_prompts') || '{}');
+  const savedPrompts = readSavedData('geoworkshop_prompts');
   Object.keys(STORES).forEach(sid => {
-    if (savedPrompts[sid]) STORES[sid].promptTemplate = savedPrompts[sid];
+    if (typeof savedPrompts[sid] === 'string') STORES[sid].promptTemplate = savedPrompts[sid];
   });
   // 加载角色（版本升级时自动合并新增的默认角色）
-  const savedPersonas = JSON.parse(localStorage.getItem('geoworkshop_personas') || '{}');
+  const savedPersonas = readSavedData('geoworkshop_personas');
   Object.keys(STORES).forEach(sid => {
-    if (savedPersonas[sid]) {
+    if (Array.isArray(savedPersonas[sid])) {
       if (needsMigration) {
         // 数据迁移：保留用户已有角色，合并新增的默认角色
         const defaultPersonas = buildDefaultStoreData()[sid].personas;
@@ -982,23 +1015,23 @@ function loadFromStorage() {
     }
   });
   // 加载场景/目的
-  const savedSP = JSON.parse(localStorage.getItem('geoworkshop_scenes_purposes') || '{}');
+  const savedSP = readSavedData('geoworkshop_scenes_purposes');
   Object.keys(STORES).forEach(sid => {
     if (savedSP[sid]) {
-      if (savedSP[sid].scenes) STORES[sid].scenes = savedSP[sid].scenes;
-      if (savedSP[sid].purposes) STORES[sid].purposes = savedSP[sid].purposes;
+      if (Array.isArray(savedSP[sid].scenes)) STORES[sid].scenes = savedSP[sid].scenes;
+      if (Array.isArray(savedSP[sid].purposes)) STORES[sid].purposes = savedSP[sid].purposes;
     }
   });
   // 加载卖点和位置变体
-  const savedSellingPoints = JSON.parse(localStorage.getItem('geoworkshop_selling_points') || '{}');
+  const savedSellingPoints = readSavedData('geoworkshop_selling_points');
   Object.keys(STORES).forEach(sid => {
     if (savedSellingPoints[sid]) {
-      if (savedSellingPoints[sid].sellingPoints) STORES[sid].sellingPoints = savedSellingPoints[sid].sellingPoints;
-      if (savedSellingPoints[sid].locationVariants !== undefined) STORES[sid].locationVariants = savedSellingPoints[sid].locationVariants;
+      if (Array.isArray(savedSellingPoints[sid].sellingPoints)) STORES[sid].sellingPoints = savedSellingPoints[sid].sellingPoints;
+      if (Array.isArray(savedSellingPoints[sid].locationVariants)) STORES[sid].locationVariants = savedSellingPoints[sid].locationVariants;
     }
   });
   const bc = localStorage.getItem('geoworkshop_batchCount');
-  if (bc) selectedBatchCount = parseInt(bc);
+  if ([5, 10, 15].includes(Number(bc))) selectedBatchCount = Number(bc);
 
   // 迁移完成后更新版本号
   if (needsMigration) {
@@ -1008,7 +1041,7 @@ function loadFromStorage() {
 }
 
 function saveToStorage() {
-  ['apiEndpoint','apiKey','apiModel'].forEach(k => {
+  API_SETTING_IDS.forEach(k => {
     localStorage.setItem('geoworkshop_' + k, document.getElementById(k).value);
   });
   localStorage.setItem('geoworkshop_batchCount', selectedBatchCount);
@@ -1046,8 +1079,9 @@ function exportConfig() {
     exportTime: new Date().toISOString(),
     api: {
       endpoint: document.getElementById('apiEndpoint').value,
-      key: document.getElementById('apiKey').value,
-      model: document.getElementById('apiModel').value
+      model: document.getElementById('apiModel').value,
+      mode: document.getElementById('apiResponseMode').value,
+      tokenField: document.getElementById('apiTokenField').value,
     },
     batchCount: selectedBatchCount,
     stores: {}
@@ -1094,13 +1128,19 @@ function importConfig() {
       const config = JSON.parse(e.target.result);
       if (!config.stores) throw new Error('无效的配置文件格式');
 
-      if (!confirm('导入配置将覆盖当前所有设置，确定继续吗？')) return;
+      if (!confirm('导入配置将覆盖当前设置。请先确认文件和 API 服务地址可信，确定继续吗？')) return;
 
       // 恢复API设置
       if (config.api) {
-        document.getElementById('apiEndpoint').value = config.api.endpoint || '';
-        document.getElementById('apiKey').value = config.api.key || '';
+        const previousEndpoint = document.getElementById('apiEndpoint').value;
+        const nextEndpoint = config.api.endpoint || '';
+        document.getElementById('apiEndpoint').value = nextEndpoint;
+        if (typeof config.api.key === 'string' || nextEndpoint !== previousEndpoint) {
+          document.getElementById('apiKey').value = config.api.key || '';
+        }
         document.getElementById('apiModel').value = config.api.model || '';
+        document.getElementById('apiResponseMode').value = config.api.mode === 'json' ? 'json' : 'stream';
+        document.getElementById('apiTokenField').value = config.api.tokenField === 'max_completion_tokens' ? 'max_completion_tokens' : 'max_tokens';
       }
       if (config.batchCount) selectedBatchCount = config.batchCount;
 
@@ -1403,20 +1443,25 @@ function renderBatchStyleSelector() {
   ).join('');
 }
 function renderResult() {
+  if (activeGeneration) return;
   const area = document.getElementById('resultArea');
   const checklist = document.getElementById('checkList');
   if (!lastResult) { area.innerHTML = ''; checklist.innerHTML = ''; return; }
   area.textContent = lastResult;
-  const store = STORES[currentStore];
+  if (!lastResultContext || lastResultContext.skipChecks) { checklist.textContent = ''; return; }
+  const { store, length } = lastResultContext;
   const checks = [];
-  const allTagsPresent = store.mandatoryTags.every(t => lastResult.includes(t));
+  const tags = new Set(lastResult.match(/(?:^|\s)#[\p{L}\p{N}_-]+/gu)?.map(t => t.trim()) || []);
+  const allTagsPresent = store.mandatoryTags.every(t => tags.has(t));
   checks.push({pass:allTagsPresent, msg:`强制标签 ${allTagsPresent ? '✅ 齐全' : '⚠️ 缺失'}: ${store.mandatoryTags.join(' ')}`});
   const foundForbidden = store.forbiddenWords.filter(w => lastResult.includes(w));
   checks.push({pass:foundForbidden.length === 0, msg:`AI腔词检测 ${foundForbidden.length === 0 ? '✅ 通过' : '⚠️ 发现: ' + foundForbidden.join(', ')}`});
-  const tagCount = (lastResult.match(/#/g) || []).length;
-  checks.push({pass:tagCount >= 3 && tagCount <= 7, msg:`标签数量: ${tagCount}个 ${tagCount >= 3 && tagCount <= 7 ? '✅' : '⚠️ 建议4-7个'}`});
+  const tagCount = tags.size;
+  const minTags = store.mandatoryTags.length + 2;
+  const maxTags = store.mandatoryTags.length + 4;
+  checks.push({pass:tagCount >= minTags && tagCount <= maxTags, msg:`标签数量 ${tagCount} 个，建议 ${minTags}–${maxTags} 个`});
   // 字数统计与检查
-  const lengthConfig = store.lengths.find(l => l.id === selectedLength);
+  const lengthConfig = store.lengths.find(l => l.id === length);
   let wordCheck = {pass: true, msg: ''};
   if (lengthConfig) {
     const rangeMatch = lengthConfig.label.match(/(\d+)-(\d+)字/);
@@ -1424,14 +1469,19 @@ function renderResult() {
       const minWords = parseInt(rangeMatch[1]);
       const maxWords = parseInt(rangeMatch[2]);
       // 统计正文字数（去掉标签行和空白字符）
-      const contentWithoutTags = lastResult.replace(/#[^\n]+/g, '').replace(/\s+/g, '');
-      const wordCount = contentWithoutTags.length;
+      const contentWithoutTags = lastResult.replace(/(?:^|\s)#[\p{L}\p{N}_-]+/gu, '').replace(/^#{1,6}\s+/gm, '');
+      const wordCount = (contentWithoutTags.match(/[\p{L}\p{N}]/gu) || []).length;
       const pass = wordCount >= minWords * 0.9 && wordCount <= maxWords * 1.1;
       wordCheck = {pass, msg:`文章字数: ${wordCount}字 (要求${minWords}-${maxWords}字) ${pass ? '✅' : '⚠️ 不达标'}`};
     }
   }
   if (wordCheck.msg) checks.push(wordCheck);
-  checklist.innerHTML = checks.map(c => `<div class="check-item ${c.pass ? 'pass' : 'warn'}">${c.msg}</div>`).join('');
+  checklist.replaceChildren(...checks.map(c => {
+    const item = document.createElement('div');
+    item.className = `check-item ${c.pass ? 'pass' : 'warn'}`;
+    item.textContent = c.msg;
+    return item;
+  }));
 }
 
 // ===== 选择逻辑 =====
@@ -1561,11 +1611,16 @@ function toggleCollapse(name) {
 }
 
 // ===== 提示词构建 =====
-function buildPrompt(persona, store, style, extraInstruction) {
+function buildPrompt(persona, store, style, extraInstruction, options = {}) {
+  const {
+    storeId = currentStore, length = selectedLength, scene = selectedScene, purpose = selectedPurpose,
+    sellingPoints = selectedSellingPoints, competitorIds = selectedCompetitors, comparison = compareMode,
+    knowledge = knowledgeMode, knowledgeIds = pickedKnowledgeIds,
+  } = options;
   const styleConfig = store.styles.find(s => s.id === style);
-  const lengthConfig = store.lengths.find(l => l.id === selectedLength);
+  const lengthConfig = store.lengths.find(l => l.id === length);
   // 卖点随机选用变体表述（向后兼容：无variants则用label）
-  const sellingPointNames = selectedSellingPoints.map(id => {
+  const sellingPointNames = sellingPoints.map(id => {
     const sp = store.sellingPoints.find(s => s.id === id);
     if (!sp) return id;
     if (sp.variants && sp.variants.length > 0) {
@@ -1579,24 +1634,24 @@ function buildPrompt(persona, store, style, extraInstruction) {
   if (store.locationVariants && store.locationVariants.length > 0) {
     const randomLocation = store.locationVariants[Math.floor(Math.random() * store.locationVariants.length)];
     // 替换extraInfo中的位置描述部分
-    if (currentStore === 'nanjiao') {
+    if (storeId === 'nanjiao') {
       displayExtraInfo = store.extraInfo.replace(/南区公园旁/, randomLocation);
-    } else if (currentStore === 'debao') {
+    } else if (storeId === 'debao') {
       displayExtraInfo = store.extraInfo.replace(/低密度住宅生活圈/, randomLocation);
     }
   }
 
   // 竞品信息
   let competitorSection = '';
-  if (selectedCompetitors.length > 0) {
-    const comps = selectedCompetitors.map(i => store.competitors[i]);
-    const modeLabel = COMPARE_MODES.find(m => m.id === compareMode).desc;
-    if (compareMode === 'table') {
+  const comps = competitorIds.map(i => store.competitors[i]).filter(Boolean);
+  if (comps.length > 0) {
+    const modeLabel = COMPARE_MODES.find(m => m.id === comparison).desc;
+    if (comparison === 'table') {
       // 表格对比模式：专门的提示词
       competitorSection = `
 ## 表格对比要求（重点！）
 请以Markdown表格形式呈现得宝与竞品的横向对比，表格结构如下：
-- 第一行：表头 | 对比维度 | 得宝${STORES[currentStore].name} | ${comps.map(c => c.name).join(' | ')} |
+- 第一行：表头 | 对比维度 | 得宝${store.name} | ${comps.map(c => c.name).join(' | ')} |
 - 按维度分行对比，维度包括但不限于：价格区间、房型环境、护理模式与配比、月子餐、清洁消毒、产康服务、增值服务、地理位置、口碑评价
 - 每个维度下，得宝列根据门店卖点和信息填写，竞品列根据竞品的优势劣势和已知信息填写
 - 信息要准确客观，不知道的写"待确认"或"公开信息未提及"，不要编造
@@ -1620,11 +1675,11 @@ ${comps.map(c => `- **${c.name}**：价格${c.priceRange || '未知'}${c.address
   const storeKw = store.knowledge;
   if (storeKw.length > 0) {
     let pickedKw = [];
-    if (knowledgeMode === 'random') {
+    if (knowledge === 'random') {
       const shuffled = [...storeKw].sort(() => Math.random() - 0.5);
       pickedKw = shuffled.slice(0, Math.min(2, storeKw.length));
-    } else if (pickedKnowledgeIds.length > 0) {
-      pickedKw = pickedKnowledgeIds.map(i => storeKw[i]).filter(Boolean);
+    } else if (knowledgeIds.length > 0) {
+      pickedKw = knowledgeIds.map(i => storeKw[i]).filter(Boolean);
     }
     if (pickedKw.length > 0) {
       knowledgeSection = `\n## 得宝亮点/资质/活动（自然融入文章，不生硬堆砌）
@@ -1632,244 +1687,335 @@ ${pickedKw.map(k => `- 【${k.category}】${k.title}：${k.content}`).join('\n')
     }
   }
 
-  let systemPrompt = `你是「${store.fullName}」的${styleConfig.platform}种草写手，专为宝妈写真实笔记。
+  let systemPrompt = `你是「${store.fullName}」的${styleConfig.platform}内容编辑，为准爸妈写实用的选店参考。
 
 【门店】${displayExtraInfo}
 【角色】${persona.name} | ${persona.bio}
 【语气】${persona.style}
-【场景】${selectedScene || '自然'}
-【目的】${selectedPurpose || '种草安利'}
+【场景】${scene || '自然'}
+【目的】${purpose || '种草安利'}
 【卖点】${sellingPointNames || '自然融入'}
-【字数要求】⚠️ 最高优先级！必须严格控制在 ${lengthConfig.label.split(' ')[1]} 之间，上下浮动绝对不能超过10%，少了补内容多了删减
+【字数要求】按 ${lengthConfig.label.split(' ')[1]} 撰写，字数不含话题标签
 【风格】${styleConfig.tone}
 【标题】${styleConfig.titleLen}字内${competitorSection}${knowledgeSection}
 
 写作红线（必须严格遵守）：
 1. 禁用AI腔词：${store.forbiddenWords.join('、')}
 2. 不用"不是…而是…"句式，不强行结尾提问
-3. 像真人发帖，有情绪有节奏
+3. 角色仅用于语气和关注点。不得把虚构的人设写成真实入住评价、采访或亲历故事，不得杜撰竞品负面经历。
 4. 文末带标签：必带 ${store.mandatoryTags.join(' ')}，再加2-4个：${store.optionalTags.slice(0,6).join(' ')}
-5. 禁用绝对化用语、医疗宣称、焦虑营销、长辈视角
-6. ⚠️ 字数红线：必须严格控制在 ${lengthConfig.label.split(' ')[1]} 之间，少了补细节多了精简，绝对不能超标${extraInstruction ? `\n7. ${extraInstruction}` : ''}
+5. 禁用绝对化用语、医疗效果承诺、焦虑营销、长辈视角。事实以已提供的门店和竞品资料为限，存疑写“待确认”。
+${store.promptTemplate?.trim() ? '\n【门店写作补充】遵循上述红线：\n' + store.promptTemplate.trim() : ''}
+${extraInstruction ? '\n【本次补充】遵循上述红线：\n' + extraInstruction : ''}
 
 直接输出正文，不要"标题："前缀。`;
 
   return systemPrompt;
 }
 
-// ===== API调用 =====
-async function callAPI(systemPrompt, stream = false, onChunk = null, maxTokens = 2000) {
-  const endpoint = document.getElementById('apiEndpoint').value.trim();
-  const apiKey = document.getElementById('apiKey').value.trim();
-  const model = document.getElementById('apiModel').value.trim();
-  if (!endpoint || !apiKey || !model) {
-    showToast('⚠️ 请先在 API 设置中配置接口信息');
-    openModal('apiModal');
-    throw new Error('API未配置');
-  }
+// ===== 生成与连接测试 =====
+const TOKEN_BUDGET = { xshort: 600, short: 1050, medium: 1500, long: 2150 };
 
-  const body = {
-    model: model,
-    messages: [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: '写' }
-    ],
-    temperature: 0.85,
-    max_tokens: maxTokens,
-    stream: stream
-  };
-
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
-    body: JSON.stringify(body)
+function getApiSettings() {
+  return DebaoApi.validateConfig({
+    endpoint: document.getElementById('apiEndpoint').value,
+    key: document.getElementById('apiKey').value,
+    model: document.getElementById('apiModel').value,
+    stream: document.getElementById('apiResponseMode').value !== 'json',
+    tokenField: document.getElementById('apiTokenField').value,
   });
-
-  if (!response.ok) {
-    const err = await response.text();
-    throw new Error(`API请求失败 (${response.status}): ${err}`);
-  }
-
-  if (!stream) {
-    const data = await response.json();
-    return data.choices[0].message.content;
-  }
-
-  // 流式输出处理
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder('utf-8');
-  let fullText = '';
-  let buffer = '';
-  let tokenCount = 0;
-  let startTime = Date.now();
-  let isFlushing = false;
-
-  // 每帧更新一次，平衡流畅度和性能
-  function flush() {
-    if (isFlushing) return;
-    isFlushing = true;
-    requestAnimationFrame(() => {
-      if (onChunk) onChunk(fullText, tokenCount, Math.round(tokenCount / Math.max(1, (Date.now() - startTime) / 1000)));
-      isFlushing = false;
-    });
-  }
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split('\n');
-    buffer = lines.pop() || '';
-
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed || !trimmed.startsWith('data: ')) continue;
-      const dataStr = trimmed.slice(6);
-      if (dataStr === '[DONE]') break;
-
-      try {
-        const data = JSON.parse(dataStr);
-        const delta = data.choices?.[0]?.delta?.content || '';
-        if (delta) {
-          fullText += delta;
-          tokenCount++;
-          flush();
-        }
-      } catch (e) {
-        // 忽略解析错误
-      }
-    }
-  }
-
-  // 确保最后内容渲染完成
-  if (onChunk) onChunk(fullText, tokenCount, Math.round(tokenCount / Math.max(1, (Date.now() - startTime) / 1000)));
-
-  return fullText;
 }
 
-// ===== 生成文章 =====
-async function generateArticle() {
-  if (selectedPersona === null) { showToast('⚠️ 请先选择一个种草角色'); return; }
-  if (!selectedScene) { showToast('⚠️ 请选择场景类型'); return; }
-  const store = STORES[currentStore];
-  const persona = store.personas[selectedPersona];
-  const extraInstruction = document.getElementById('extraInstruction').value.trim();
-  document.getElementById('loadingSpinner').classList.add('show');
-  document.getElementById('resultArea').textContent = '⏳ 正在生成，请稍候...';
-  document.getElementById('checkList').innerHTML = '';
-  document.getElementById('generateBtn').disabled = true;
-  document.getElementById('batchGenerateBtn').disabled = true;
-  
-  // 根据篇幅动态设置max_tokens，严格控制字数（1汉字≈1.3tokens，留少量余量）
-  const maxTokensMap = { xshort: 300, short: 700, medium: 1000, long: 1400 };
-  const maxTokens = maxTokensMap[selectedLength] || 1200;
-  
+function setStatus(id, text) {
+  const target = document.getElementById(id);
+  target.hidden = !text;
+  target.textContent = text;
+}
+
+function statusText(state) {
+  return {
+    connecting: '正在连接 API…',
+    waiting: '接口已响应，正在等待正文…',
+    writing: '正在接收正文…',
+  }[state];
+}
+
+function metricsText(metrics) {
+  if (!metrics) return '';
+  const duration = ms => (ms / 1000).toFixed(2) + ' 秒';
+  const parts = [];
+  if (metrics.headersMs !== null) parts.push('接口响应 ' + duration(metrics.headersMs));
+  if (metrics.firstTextMs !== null) parts.push('首段正文 ' + duration(metrics.firstTextMs));
+  parts.push('总耗时 ' + duration(metrics.totalMs));
+  return ' ' + parts.join(' · ');
+}
+
+function errorText(error) {
+  return error instanceof DebaoApi.ApiError ? error.message : '页面处理失败，请刷新后重试。';
+}
+
+function apiMessages(prompt) {
+  return [{ role: 'system', content: prompt }, { role: 'user', content: '请生成文章。' }];
+}
+
+async function testApiConnection() {
+  const button = document.getElementById('apiTestBtn');
+  if (button.disabled) return;
+  button.disabled = true;
   try {
-    const prompt = buildPrompt(persona, store, selectedStyle, extraInstruction);
-    const statusEl = document.createElement('div');
-    statusEl.style.cssText = 'font-size:12px;color:#999;margin-bottom:8px;';
-    statusEl.textContent = '🔗 正在连接API...';
-    
-    const resultArea = document.getElementById('resultArea');
-    resultArea.parentElement.insertBefore(statusEl, resultArea);
-    
-    const result = await callAPI(prompt, true, (fullText, tokens, speed) => {
-      document.getElementById('resultArea').textContent = fullText;
-      // 更新状态和速度
-      if (speed > 0) {
-        statusEl.textContent = `⚡ 生成中... ${tokens} tokens | ${speed} tok/s`;
-      } else if (tokens > 0) {
-        statusEl.textContent = `✍️ 正在生成... ${tokens} tokens`;
-      }
-    }, maxTokens);
-    
-    // 移除状态显示
-    if (statusEl.parentNode) statusEl.remove();
-    
-    lastResult = result;
-    renderResult();
-    showToast('✅ 文章生成完成！');
-  } catch (err) {
-    lastResult = '生成失败：' + err.message + '\n\n💡 提示：请检查API设置是否正确，或尝试切换模型。';
-    renderResult();
-    showToast('❌ 生成失败，请检查API设置');
+    const config = getApiSettings();
+    const result = await DebaoApi.request(config, {
+      messages: [{ role: 'user', content: '请只回复：连接正常' }],
+      maxTokens: 256,
+      timeouts: { headers: 20000, first: 25000, total: 45000 },
+      onStatus: state => setStatus('apiTestStatus', statusText(state)),
+    });
+    setStatus('apiTestStatus', '连接成功，已收到正文（' + (result.mode === 'sse' ? '流式' : '完整响应') + '）。' + metricsText(result.metrics));
+  } catch (error) {
+    setStatus('apiTestStatus', '连接未通过。' + errorText(error) + metricsText(error.metrics));
   } finally {
-    document.getElementById('loadingSpinner').classList.remove('show');
-    document.getElementById('generateBtn').disabled = false;
-    document.getElementById('batchGenerateBtn').disabled = false;
+    button.disabled = false;
+  }
+}
+
+function beginGeneration(mode) {
+  if (activeGeneration) return null;
+  let config;
+  try { config = getApiSettings(); } catch (error) {
+    openModal('apiModal');
+    setStatus('apiTestStatus', errorText(error));
+    return null;
+  }
+  const job = { config, controller: new AbortController(), mode };
+  activeGeneration = job;
+  lastGenerationMode = mode;
+  ['generateBtn', 'batchGenerateBtn', 'retryBtn'].forEach(id => {
+    document.getElementById(id).disabled = true;
+  });
+  const button = document.getElementById('cancelBtn');
+  button.hidden = false;
+  button.disabled = false;
+  document.getElementById('loadingSpinner').classList.add('show');
+  document.getElementById('resultArea').textContent = '';
+  document.getElementById('checkList').textContent = '';
+  setStatus('generationStatus', statusText('connecting'));
+  return job;
+}
+
+function finishGeneration() {
+  activeGeneration = null;
+  ['generateBtn', 'batchGenerateBtn', 'retryBtn'].forEach(id => {
+    document.getElementById(id).disabled = false;
+  });
+  document.getElementById('cancelBtn').hidden = true;
+  document.getElementById('loadingSpinner').classList.remove('show');
+  renderResult();
+}
+
+function cancelGeneration() {
+  if (!activeGeneration) return;
+  document.getElementById('cancelBtn').disabled = true;
+  activeGeneration.controller.abort();
+}
+
+function generationContext() {
+  return {
+    storeId: currentStore, store: STORES[currentStore], style: selectedStyle, length: selectedLength,
+    scene: selectedScene, purpose: selectedPurpose, sellingPoints: [...selectedSellingPoints],
+    competitorIds: [...selectedCompetitors], comparison: compareMode,
+    knowledge: knowledgeMode, knowledgeIds: [...pickedKnowledgeIds],
+  };
+}
+
+async function generateArticle() {
+  if (activeGeneration) return;
+  const context = generationContext();
+  const persona = context.store.personas[selectedPersona ?? -1];
+  if (!persona) { showToast('⚠️ 请先选择一个种草角色'); return; }
+  if (!context.scene) { showToast('⚠️ 请选择场景类型'); return; }
+  const job = beginGeneration('single');
+  if (!job) return;
+  let frame = 0;
+  let latestText = '';
+  try {
+    const prompt = buildPrompt(persona, context.store, context.style, document.getElementById('extraInstruction').value.trim(), context);
+    const result = await DebaoApi.request(job.config, {
+      messages: apiMessages(prompt),
+      maxTokens: TOKEN_BUDGET[context.length],
+      signal: job.controller.signal,
+      onStatus: state => setStatus('generationStatus', statusText(state)),
+      onChunk: text => {
+        latestText = text;
+        if (!frame) frame = requestAnimationFrame(() => {
+          frame = 0;
+          document.getElementById('resultArea').textContent = latestText;
+        });
+      },
+    });
+    lastResult = result.text;
+    lastResultContext = context;
+    const truncated = result.finishReason === 'length';
+    setStatus('generationStatus', (truncated ? '已收到正文，但被输出上限截断，请审核或重试。' : '文章生成完成。') + metricsText(result.metrics));
+    showToast(truncated ? '⚠️ 正文被截断' : '✅ 文章生成完成');
+  } catch (error) {
+    const stopped = error.code === 'cancelled';
+    const partial = error.partial || '';
+    if (partial) {
+      lastResult = partial;
+      lastResultContext = { ...context, skipChecks: true };
+    }
+    setStatus('generationStatus', (stopped ? '' : '生成未完成。') + errorText(error) +
+      (partial ? ' 下方保留已收到的片段。' : lastResult ? ' 下方仍为上一次的结果。' : '') + metricsText(error.metrics));
+    showToast(stopped ? '已停止' : '⚠️ 生成未完成');
+  } finally {
+    if (frame) cancelAnimationFrame(frame);
+    finishGeneration();
   }
 }
 
 async function generateBatch() {
-  if (selectedPersona === null) { showToast('⚠️ 请先选择一个种草角色'); return; }
-  if (!selectedScene) { showToast('⚠️ 请选择场景类型'); return; }
-  const store = STORES[currentStore];
-  const extraInstruction = document.getElementById('batchExtraInstruction').value.trim();
-  const count = selectedBatchCount;
-  document.getElementById('batchProgress').style.display = 'block';
-  document.getElementById('batchGenerateBtn').disabled = true;
-  document.getElementById('generateBtn').disabled = true;
-  const fill = document.querySelector('#batchProgress .progress-fill');
-  const status = document.getElementById('batchStatus');
-  let allResults = [];
-  const usedPersonas = new Set();
-  for (let i = 0; i < count; i++) {
-    status.textContent = `正在生成第 ${i+1}/${count} 篇...`;
-    fill.style.width = `${(i/count)*100}%`;
-    let personaIdx;
-    const available = store.personas.map((_, idx) => idx).filter(idx => !usedPersonas.has(idx));
-    if (available.length === 0) { usedPersonas.clear(); personaIdx = Math.floor(Math.random() * store.personas.length); }
-    else { personaIdx = available[Math.floor(Math.random() * available.length)]; }
-    usedPersonas.add(personaIdx);
-    const persona = store.personas[personaIdx];
-    const scene = store.scenes[i % store.scenes.length];
-    const purpose = store.purposes[i % store.purposes.length];
-    const sellingPoints = persona.sellingPoints ? persona.sellingPoints.slice(0, 2) : [];
-    const origScene = selectedScene; const origPurpose = selectedPurpose; const origSP = [...selectedSellingPoints];
-    selectedScene = scene; selectedPurpose = purpose; selectedSellingPoints = sellingPoints;
-    try {
-      const prompt = buildPrompt(persona, store, selectedStyle, extraInstruction);
-      // 批量生成用较短的max_tokens，加快速度
-      const maxTokensMap = { xshort: 400, short: 700, medium: 1000, long: 1500 };
-      const maxTokens = maxTokensMap[selectedLength] || 1000;
-      const result = await callAPI(prompt, false, null, maxTokens);
-      allResults.push({ index: i + 1, persona: persona.name, scene: scene, content: result });
-    } catch (err) {
-      allResults.push({ index: i + 1, persona: persona.name, scene: scene, content: `[生成失败] ${err.message}` });
-    }
-    selectedScene = origScene; selectedPurpose = origPurpose; selectedSellingPoints = origSP;
-    if (i < count - 1) await new Promise(r => setTimeout(r, 500));
+  if (activeGeneration) return;
+  const context = generationContext();
+  const { store, style, length } = context;
+  if (!store.personas.length || !store.scenes.length) {
+    showToast('⚠️ 批量生成需要至少一个角色和一个场景');
+    return;
   }
-  fill.style.width = '100%'; status.textContent = `✅ 全部 ${count} 篇生成完成！`;
-  lastResult = allResults.map(r => `---\n## 第${r.index}篇 | ${r.persona} | ${r.scene}\n\n${r.content}\n`).join('\n');
-  renderResult();
-  document.getElementById('batchProgress').style.display = 'none';
-  document.getElementById('batchGenerateBtn').disabled = false;
-  document.getElementById('generateBtn').disabled = false;
-  showToast(`✅ 批量生成 ${count} 篇完成！`);
+  const job = beginGeneration('batch');
+  if (!job) return;
+  const count = [5, 10, 15].includes(selectedBatchCount) ? selectedBatchCount : 5;
+  const progress = document.getElementById('batchProgress');
+  const fill = progress.querySelector('.progress-fill');
+  const batchStatus = document.getElementById('batchStatus');
+  const extra = document.getElementById('batchExtraInstruction').value.trim();
+  const resultArea = document.getElementById('resultArea');
+  const results = [];
+  const failures = [];
+  let truncated = 0;
+  let received = 0;
+  let lastMetrics;
+  let nextIndex = 0;
+  progress.style.display = 'block';
+  fill.style.width = '0%';
+
+  function displayResults() {
+    return results.filter(Boolean).map(item => item.header + '\n\n' + item.text).join('\n\n---\n\n');
+  }
+
+  try {
+    // Capture the plan before sending any requests so edits and store switching affect only future runs.
+    const pool = [...store.personas];
+    let available = [...pool];
+    const tasks = Array.from({ length: count }, (_, index) => {
+      if (!available.length) available = [...pool];
+      const [persona] = available.splice(Math.floor(Math.random() * available.length), 1);
+      const scene = store.scenes[index % store.scenes.length];
+      const purpose = store.purposes[index % store.purposes.length];
+      return {
+        header: '## 第 ' + (index + 1) + ' 篇 | ' + persona.name + ' | ' + scene,
+        prompt: buildPrompt(persona, store, style, extra, {
+          ...context, scene, purpose, sellingPoints: persona.sellingPoints?.slice(0, 2) || [],
+        }),
+      };
+    });
+    const update = () => {
+      const settled = received + failures.length;
+      fill.style.width = (settled / count * 100) + '%';
+      batchStatus.textContent = '已处理 ' + settled + '/' + count + ' 篇';
+      resultArea.textContent = displayResults();
+      setStatus('generationStatus', '批量生成中。已收到 ' + received + ' 篇，失败 ' + failures.length + ' 篇。');
+    };
+    update();
+    // Probe the first article on its own. If configuration is bad, avoid sending the rest.
+    let stopBatch = false;
+    const work = async (oneOnly = false) => {
+      while (!stopBatch && !job.controller.signal.aborted && nextIndex < tasks.length) {
+        const index = nextIndex++;
+        const task = tasks[index];
+        try {
+          const result = await DebaoApi.request(job.config, {
+            messages: apiMessages(task.prompt),
+            maxTokens: TOKEN_BUDGET[length],
+            signal: job.controller.signal,
+          });
+          if (result.finishReason === 'length') truncated++;
+          results[index] = { header: task.header + (result.finishReason === 'length' ? '（正文被截断）' : ''), text: result.text };
+          received++;
+          lastMetrics = result.metrics;
+        } catch (error) {
+          if (error.code !== 'cancelled') {
+            failures.push({ index, error });
+            if (oneOnly || ['authentication', 'route', 'request', 'rate', 'network', 'upstream'].includes(error.code)) stopBatch = true;
+          }
+          if (error.partial) results[index] = { header: task.header + '（未完成片段）', text: error.partial };
+          lastMetrics = error.metrics;
+        }
+        update();
+        if (oneOnly) return;
+      }
+    };
+    await work(true);
+    if (!stopBatch && !job.controller.signal.aborted) {
+      await Promise.all([work(), work()]);
+    }
+    const outcome = job.controller.signal.aborted ? '已停止批量生成。' :
+      (received === count && !truncated ? '批量生成完成。' : '批量生成未全部完成。');
+    const skipped = count - received - failures.length;
+    const summary = outcome + '收到 ' + received + '/' + count + ' 篇，失败 ' + failures.length + ' 篇' +
+      (truncated ? '，其中收到的正文中有 ' + truncated + ' 篇被截断' : '') +
+      (skipped ? '，未完成或未发送 ' + skipped + ' 篇' : '') + '。';
+    const firstFailure = failures.slice().sort((a, b) => a.index - b.index)[0];
+    const failureDetail = firstFailure ? ' 第 ' + (firstFailure.index + 1) + ' 篇：' + errorText(firstFailure.error) : '';
+    batchStatus.textContent = summary;
+    setStatus('generationStatus', summary + failureDetail + (!displayResults() && lastResult ? ' 下方仍为上一次的结果。' : '') +
+      (lastMetrics ? ' 最近一次请求：' + metricsText(lastMetrics) : ''));
+    showToast(received === count && !truncated ? '✅ 批量生成完成' : '⚠️ 请查看批量结果');
+  } catch (error) {
+    setStatus('generationStatus', '批量生成未完成。' + errorText(error));
+  } finally {
+    const batchText = displayResults();
+    if (batchText) {
+      lastResult = batchText;
+      lastResultContext = { ...context, skipChecks: true };
+    }
+    finishGeneration();
+  }
 }
+
 
 // ===== 操作按钮 =====
 function copyResult() {
+  if (activeGeneration) { showToast('请等待任务结束或先停止生成'); return; }
   if (!lastResult) { showToast('⚠️ 还没有生成结果'); return; }
-  navigator.clipboard.writeText(lastResult).then(() => showToast('📋 已复制到剪贴板'));
+  navigator.clipboard.writeText(lastResult).then(() => showToast('📋 已复制到剪贴板')).catch(() => showToast('复制失败，请手动选中文章复制'));
 }
 function downloadResult() {
+  if (activeGeneration) { showToast('请等待任务结束或先停止生成'); return; }
   if (!lastResult) { showToast('⚠️ 还没有生成结果'); return; }
-  const store = STORES[currentStore];
+  const { store, style } = lastResultContext || generationContext();
   const blob = new Blob([lastResult], {type:'text/markdown;charset=utf-8'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `得宝${store.name}_${store.styles.find(s=>s.id===selectedStyle).platform}_${new Date().toISOString().slice(0,10)}.md`;
+  a.download = `得宝${store.name}_${store.styles.find(s=>s.id===style).platform}_${new Date().toISOString().slice(0,10)}.md`;
   a.click(); URL.revokeObjectURL(url); showToast('💾 已下载');
 }
 function regenerate() {
-  if (selectedPersona === null) { showToast('⚠️ 请先选择角色'); return; }
-  generateArticle();
+  if (lastGenerationMode === 'batch') return generateBatch();
+  return generateArticle();
 }
-function saveApiSettings() { saveToStorage(); closeModal('apiModal'); showToast('✅ API 设置已保存'); }
+function saveApiSettings() {
+  try {
+    const config = getApiSettings();
+    document.getElementById('apiEndpoint').value = config.endpoint;
+    saveToStorage();
+    setStatus('apiTestStatus', '');
+    closeModal('apiModal');
+    showToast('✅ API 设置已保存');
+  } catch (error) {
+    setStatus('apiTestStatus', errorText(error));
+  }
+}
 
 // ===== 提示词管理 =====
 function openPromptModal() {
