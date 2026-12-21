@@ -531,7 +531,7 @@ body{font-family:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans
 <div class="toast" id="toast"></div>
 
 <script src="./api-client.js"></script>
-<script src="./editorial.js"></script>
+<script src="./editorial.js?v=4.3"></script>
 <script>
 // ===== 通用角色库（跨门店复用） =====
 function buildCommonPersonas(storeId) {
@@ -860,7 +860,7 @@ const GEO_FORMATS = [
   { id: 'video', platform: '短视频脚本', label: '短视频脚本', tone: '真实探店或品牌讲解', titleLen: 22, wordRange: '30-60秒',
     guidance: '依次输出片名和3–5段时间码，合计30–60秒。每段各写镜头、口播、字幕，区分已拍和待拍。末尾写资料来源、预约或核验动作。未获授权不露脸，不拍婴儿、客户资料或护理记录。无需话题标签。' },
 ];
-const APP_VERSION = 'v4.2';
+const APP_VERSION = 'v4.3';
 const DATA_VERSION = 3; // 数据结构版本，升级时增加
 
 let currentStore = 'nanjiao';
