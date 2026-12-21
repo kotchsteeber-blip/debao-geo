@@ -256,6 +256,7 @@
     let finishReason = null;
     let complete = false;
     let refusal = false;
+    let reasoningSeen = false;
     const stop = code => {
       if (!abortError) abortError = new ApiError(code);
       control.abort();
@@ -287,6 +288,7 @@
       if (!choice) return;
       const message = streaming ? (choice.delta || choice.message) : choice.message;
       if (message?.refusal) refusal = true;
+      if (message?.reasoning_content || message?.reasoning || message?.reasoning_details?.length) reasoningSeen = true;
       append(contentText(message?.content));
       if (choice.finish_reason) {
         finishReason = choice.finish_reason;
@@ -363,6 +365,8 @@
     } catch (error) {
       const result = abortError || (error instanceof ApiError ? error : new ApiError('network'));
       if (result.code !== 'filtered' && fullText.trim()) result.partial = fullText.trim();
+      if (finishReason) result.finishReason = finishReason;
+      if (reasoningSeen) result.reasoningSeen = true;
       result.metrics = metrics();
       throw result;
     } finally {

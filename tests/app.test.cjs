@@ -64,7 +64,8 @@ function loadApp(fetchImpl, initialStorage = {}) {
   return { run, element, profile, thunks, storage, download: () => download };
 }
 
-const article = text => Response.json({ choices: [{ message: { content: text }, finish_reason: 'stop' }] });
+const article = (text, finish_reason='stop') => Response.json({ choices: [{ message: { content: text }, finish_reason }] });
+const complete = (text='参考正文', size=540) => '标题\n'+text+'。'+'核对门店公示服务清单再预约。'.repeat(100).replace(/[。]/g,'').slice(0,size);
 
 test('provider picker uses saved key on the same address only, safely renders IDs and persists model options', async () => {
   const requests = [];
@@ -194,7 +195,7 @@ test('startup defers advanced sections and inactive mode, and batch length drive
   const budgets = [];
   const ui = loadApp(async (_, options) => {
     budgets.push(JSON.parse(options.body).max_tokens);
-    return article('批量正文');
+    return article(complete('批量正文',800));
   });
   for (const id of ['competitorList', 'knowledgePickArea', 'batchStyleSelector', 'batchLengthChips']) {
     assert.equal(ui.element(id).innerHTML, '');
@@ -309,7 +310,7 @@ test('batch starts after a probe, limits concurrency to two and keeps original s
     peak = Math.max(peak, ++active);
     await new Promise(resolve => setTimeout(resolve, index % 2 ? 16 : 4));
     active--;
-    return article('第 ' + index + ' 段正文');
+    return article(complete('第 ' + index + ' 段正文'));
   });
   const task = ui.run("STORES.nanjiao.promptTemplate='自定义模板'; generateBatch()");
   ui.run("currentStore='debao'; selectedLength='long'; selectedScene='新选择'; renderAll()");
@@ -400,7 +401,7 @@ test('switching profiles mid-batch keeps in-flight and queued requests on the or
   const ui = loadApp(async (_, options) => {
     keys.push(options.headers.Authorization);
     if (keys.length === 1) await new Promise(resolve => { release = resolve; });
-    return article('已完成');
+    return article(complete('已完成'));
   });
   const original = ui.run('activeApiId');
   const other = ui.profile('配置 B', 'https://b.test/v1', 'b-key');
@@ -433,22 +434,74 @@ test('GEO formats ground store facts and keep video requirements distinct from s
   assert.doesNotMatch(prompts[1], /2\.5万|文末带标签/);
 });
 
-test('batch entries retain their status, and retry sends only the chosen original prompt', async () => {
+test('batch keeps progressing after the first draft is empty and repairs missing drafts together', async () => {
   const prompts = [];
+  let failing = true;
   const ui = loadApp(async (url, { body }) => {
-    prompts.push(JSON.parse(body).messages[0].content);
-    return article(prompts.length === 2 ? '' : '正文 ' + prompts.length);
+    const req=JSON.parse(body);
+    prompts.push(req.messages[0].content);
+    if(failing&&prompts.length<=2)return article('');
+    return article(complete('正文 '+prompts.length));
   });
   await ui.run('generateBatch()');
-  assert.equal(prompts.length, 5);
-  assert.equal(ui.run('lastBatchReview.tasks[1].status'), 'failed');
-  assert.match(ui.element('batchReview').children[1].children[0].textContent, /第 2 篇.*失败/);
-  ui.run("currentStore='debao'; selectedLength='long'");
-  await ui.run('retryBatchArticle(1)');
   assert.equal(prompts.length, 6);
-  assert.equal(prompts[5], prompts[1]);
-  assert.equal(ui.run('lastBatchReview.tasks[1].status'), 'done');
-  assert.match(ui.element('resultArea').textContent, /正文 1[\s\S]+正文 6[\s\S]+正文 5/);
+  assert.equal(ui.run('lastBatchReview.tasks[0].status'), 'failed');
+  assert.match(ui.element('batchReview').children[0].children[0].textContent, /第 1 篇.*失败/);
+  assert.equal(ui.run('lastBatchReview.tasks.filter(t=>t.status==="done").length'),4);
+  assert.match(ui.element('batchRepairBtn').textContent,/批量补齐 1 篇/);
+  const original=ui.run('lastBatchReview.tasks[0].prompt');
+  ui.run("currentStore='debao'; selectedLength='long'");
+  failing=false;
+  await ui.run('repairBatch()');
+  assert.equal(prompts.length, 7);
+  assert.equal(prompts[6], original);
+  assert.equal(ui.run('lastBatchReview.tasks[0].status'), 'done');
+  assert.match(ui.element('resultArea').textContent, /正文 7[\s\S]+正文 6/);
+  assert.ok(ui.element('batchReview').children.every(row=>!row.children.some(n=>/只.*此篇/.test(n.textContent))));
+});
+
+test('truncated and reasoning-only output are repaired with a bigger budget when available', async () => {
+  const calls=[];
+  const ui=loadApp(async (_,req)=>{
+    calls.push(JSON.parse(req.body));
+    if(calls.length===1)return Response.json({choices:[{message:{reasoning_content:'推理内容不会被展示'},finish_reason:'length'}]});
+    if(calls.length===3)return article('未写完的开头','length');
+    return article(complete('中篇正文',520));
+  });
+  await ui.run("selectLength('medium'); generateBatch()");
+  assert.equal(calls.length,7);
+  assert.equal(calls[0].max_tokens,1500);
+  assert.ok(calls[1].max_tokens>1500);
+  assert.equal(calls[1].stream,false);
+  assert.ok(calls.some(r=>r.messages[0].content.includes('直接写正文')));
+  assert.equal(ui.run('lastBatchReview.tasks.every(t=>t.status==="done")'),true);
+  assert.doesNotMatch(ui.element('resultArea').textContent,/推理内容/);
+  ui.run('downloadResult()');
+  const md=await ui.download().text();
+  assert.equal((md.match(/## 第 /g)||[]).length,5);
+  assert.match(md,/目标 500–700 字/);
+});
+
+test('a provider cap is respected and exports distinguish truncated, out-of-range and complete drafts', async () => {
+  let i=0;
+  const ui=loadApp(async (_,req)=>{
+    const body=JSON.parse(req.body);
+    assert.ok(body.max_tokens<=256);
+    const order=++i;
+    if(order===1)return article('还没写完','length');
+    if(order<=3||body.messages[0].content.includes('上一次正文约'))return article('篇幅不足');
+    return article(complete());
+  });
+  await ui.run('apiProfiles[0].outputLimit=256; generateBatch()');
+  assert.equal(ui.run('lastBatchReview.tasks[0].status'),'truncated');
+  assert.ok(ui.run('lastBatchReview.tasks.some(t=>t.status==="lengthReview")'));
+  ui.run('downloadResult(true)');
+  const full=await ui.download().text();
+  assert.match(full,/输出上限截断/);
+  assert.match(full,/篇幅待核/);
+  ui.run('downloadResult()');
+  const ready=await ui.download().text();
+  assert.doesNotMatch(ready,/还没写完|篇幅不足/);
 });
 
 test('local draft restores articles and statuses without credentials or prompts', async () => {

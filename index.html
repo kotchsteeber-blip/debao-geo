@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>得宝 GEO 内容工坊</title>
-<link rel="preload" href="./api-client.js?v=4.6" as="script">
+<link rel="preload" href="./api-client.js?v=4.7" as="script">
 <style>
 *,*::before,*::after{box-sizing:border-box}
 :root{color-scheme:light;--paper:#f5f2eb;--card:#fffefa;--ink:#212d28;--muted:#56635b;--pine:#173c32;--pine-strong:#0e3027;--mint:#e5eee6;--copper:#8a5033;--sand:#f3e8da;--line:#dddcd1;--danger:#9a382a;--success:#206347;--navy:var(--pine);--navy-light:var(--pine-strong);--gold:var(--copper);--gold-light:var(--sand);--bg:var(--paper);--text:var(--ink);--text-light:var(--muted);--border:var(--line);--border-light:var(--line);--accent:var(--pine);--radius:12px;--wrap:1440px;--shadow:0 12px 32px #25372c0b}
@@ -69,6 +69,9 @@ body{font-family:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans
 @media(prefers-reduced-motion:reduce){.btn,.studio-nav button,.chip,.style-btn{transition:none}}
 .guide-list{max-height:48vh;overflow:auto;display:grid;gap:8px}.guide-card{border:1px solid var(--line);border-radius:8px;background:#faf8f1}.guide-card summary{padding:10px 12px;color:var(--pine);font-weight:650;cursor:pointer;overflow-wrap:anywhere}.guide-edit{padding:0 12px 12px}.guide-edit .form-group{margin-bottom:8px}.guide-edit textarea{min-height:54px}.guide-edit [data-guide-delete]{margin-top:4px}
 .ed-step{color:var(--pine);font-size:16px;margin:20px 0 10px;padding-top:14px;border-top:1px solid var(--line)}.ed-step:first-child{margin-top:0;padding-top:0;border-top:0}.ed-feedback{padding:9px 12px;margin:8px 0 12px;border:1px solid var(--line);border-radius:8px;background:#faf8f1;color:var(--pine);font-size:13px;overflow-wrap:anywhere}.ed-feedback p{margin:0}.ed-feedback[data-state=loading]{border-color:#b29360;background:#fff8e9}.ed-feedback[data-state=success]{border-color:#a2b9ae;background:#eef6f1}.ed-feedback[data-state=error]{border-color:#c99581;background:#fff0eb;color:#863c26}.ed-file{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}label:has(+ .ed-file:focus-visible){outline:2px solid var(--pine);outline-offset:3px}
+:root{--paper:#faf7f2;--card:#fffdfa;--ink:#2c2416;--muted:#67584a;--pine:#5d3a1a;--pine-strong:#3d2515;--mint:#f2e7d4;--copper:#805522;--sand:#f5ecd9;--line:#e4d7c6;--brand-gold:#c9a96e;--shadow:0 10px 24px #4a2c180a;--font-cn:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",system-ui,sans-serif}
+body{font-family:var(--font-cn)}.intro h1,.modal h3,.panel-header h2,.editor-head h2{font-family:var(--font-cn);font-weight:750;letter-spacing:0}.intro{background:linear-gradient(112deg,#3d2515,#6b4828)}.intro p,.store-control>span{color:#f5ecd9}.store-switch{border-color:#b89461;background:#3d2515}.store-switch button{color:#f5ecd9}.intro-art{opacity:.42}.panel-index,.eyebrow,.editor-label{font-family:var(--font-cn)}.editor-head{background:#fcf8f0}.panel-header{background:#fcf8f0;border-radius:16px 16px 0 0}.btn-primary,.btn-gold{background:var(--pine);border-color:var(--pine);color:#fffdfa}.btn-primary:hover,.btn-gold:hover{background:var(--pine-strong);border-color:var(--pine-strong)}.btn-outline:hover,.btn-quiet:hover{background:var(--sand)}.chip.selected,.style-btn.selected,.filter-tag.active,.compare-mode-btn.selected,.persona-card.selected,.competitor-card.selected,.knowledge-card.selected,.inspect-guide li[aria-current=step]{border-color:#a98150}.topic-table th{background:#efe3d1}.generation-status,.ed-feedback[data-state=success]{background:#f4ead8;border-color:#c9a96e}.require{color:#87442c;background:#f8e6d9}.optional{color:#67584a;background:#eee7dd}.result-area{font-family:var(--font-cn);line-height:1.75}.topic-table td{line-height:1.6}.studio-nav button{font-weight:650}.studio-nav button.active,.studio-nav button[aria-pressed=true]{background:var(--sand);border-color:var(--pine)}
+#batchTools{margin:12px 0}#batchDetails{margin:10px 0}#batchDetails>summary{cursor:pointer;color:var(--pine);font-weight:650;padding:7px 0}.audit-result{display:grid;gap:7px;margin-top:8px}.audit-result article{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);overflow-wrap:anywhere}.audit-result p,.audit-result li{font-size:13px}.audit-result ul{padding-left:20px;margin:5px 0}.audit-result strong{color:var(--pine)}
 </style>
 </head>
 <body>
@@ -175,7 +178,7 @@ body{font-family:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans
           <div class="form-group"><label id="sellingLabel">重点卖点<span class="optional">选填</span> <span class="field-note">最多 3 个</span></label><div class="chip-group" id="sellingPointChips" role="group" aria-labelledby="sellingLabel"></div></div>
         </div>
         <div class="tab-content" id="tab-batch">
-          <p class="field-note" style="margin-bottom:12px">每篇按当前门店轮换角色、场景和目的。完成后可逐篇审阅或重试。</p>
+          <p class="field-note" style="margin-bottom:12px">一次提交所选篇数，每篇按同一篇幅写作。完成后可批量导出，或统一补齐未达标的篇目。空正文、输出截断或篇幅不符时，每篇每轮最多自动补一次，可能增加用量。</p>
           <div class="form-group"><label id="batchCountLabel">篇数</label><div class="chip-group" id="batchCountChips" role="group" aria-labelledby="batchCountLabel"></div></div>
           <div class="form-group"><label id="batchStyleLabel">发布平台</label><div class="style-selector" id="batchStyleSelector" role="group" aria-labelledby="batchStyleLabel"></div></div>
           <div class="form-group"><label id="batchLengthLabel">每篇篇幅</label><div class="chip-group" id="batchLengthChips" role="group" aria-labelledby="batchLengthLabel"></div></div>
@@ -233,7 +236,8 @@ body{font-family:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans
         <div class="panel-title"><span class="panel-index">02</span><div><h2 id="reviewTitle">生成与审稿</h2><p>预览正文，核对后复制或导出</p></div></div>
         <div class="action-row">
           <button class="btn btn-sm btn-outline" onclick="copyResult()"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-copy"/></svg>复制</button>
-          <button class="btn btn-sm btn-outline" onclick="downloadResult()"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-download"/></svg>下载</button>
+          <button class="btn btn-sm btn-outline" id="downloadResultBtn" onclick="downloadResult()"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-download"/></svg><span id="downloadResultLabel">下载</span></button>
+          <button type="button" class="btn btn-sm btn-outline" id="auditResultBtn" onclick="auditOriginal()">AI 与渠道预审</button>
           <button class="btn btn-sm btn-quiet" id="retryBtn" onclick="regenerate()">重试</button>
           <button class="btn btn-sm btn-stop" id="cancelBtn" onclick="cancelGeneration()" hidden>停止</button>
         </div>
@@ -246,7 +250,10 @@ body{font-family:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans
           <div class="result-empty"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg><strong>文章预览</strong><span>选择内容配置并点击生成，正文会显示在这里。</span></div>
         </div>
         <div class="check-list" id="checkList"></div>
-        <div class="batch-review" id="batchReview" hidden></div>
+        <div id="batchTools" hidden><div class="action-row"><button type="button" class="btn btn-sm btn-primary" id="batchRepairBtn" onclick="repairBatch()">批量补齐</button>
+          <button type="button" class="btn btn-sm btn-outline" onclick="downloadResult(true)">导出全部结果与状态</button></div>
+          <p class="field-note" id="batchExportNote"></p></div>
+        <details id="batchDetails" hidden><summary>展开逐篇审稿</summary><div class="batch-review" id="batchReview" hidden></div></details>
         <div class="action-row draft-actions">
           <div class="tool-row">
             <button class="btn btn-sm btn-outline" id="saveDraftBtn" onclick="saveDraft()">保存草稿</button>
@@ -359,6 +366,28 @@ body{font-family:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans
       <button class="btn btn-quiet" onclick="cancelApiSettings()">关闭</button>
     </div>
     <p id="apiTestStatus" role="status" style="white-space:pre-wrap;font-size:13px;margin-top:8px" hidden></p>
+  </div>
+</div>
+
+<div class="modal-overlay" id="auditModal" role="dialog" aria-modal="true" aria-labelledby="auditTitle">
+  <div class="modal">
+    <h3 id="auditTitle">AI 与渠道预审</h3>
+    <p class="field-note">渠道预审只提示可见风险。腾讯云识别分是对所提交文本的模型判断，不能证明作者身份、表示文章中有多少字由 AI 写成，或判断平台是否通过。</p>
+    <div class="form-group">
+      <label for="auditChannel">准备发布的渠道</label>
+      <select id="auditChannel" onchange="drawAudit()"><option value="xhs">小红书</option><option value="gzh">微信公众号</option><option value="other">其他渠道</option></select>
+    </div>
+    <div class="audit-result" id="auditResults"></div>
+    <details class="topic-edit" id="auditConnection">
+      <summary>腾讯云 AI 生成识别</summary>
+      <p class="field-note">点击识别才会把正文发往腾讯云，并可能计费。请勿提交个人资料。建议 350–2,000 字。</p>
+      <div class="form-group"><label for="auditCode">本机识别配对码</label><input id="auditCode" type="password" maxlength="64" autocomplete="off"></div>
+      <div class="form-group" id="auditSampleField"><label for="auditSample">提交检测的正文，可编辑</label><textarea id="auditSample" maxlength="10000" rows="4" placeholder="单篇正文或代表段落"></textarea></div>
+      <a class="field-note" href="https://github.com/kotchsteeber-blip/debao-geo#腾讯云-ai-生成识别" target="_blank" rel="noopener noreferrer">查看接入方式</a>
+      <div class="action-row"><button type="button" class="btn btn-primary" id="auditStart" onclick="runAudit()">发送检测</button></div>
+    </details>
+    <p class="editor-status" id="auditStatus" role="status"></p>
+    <button type="button" class="btn btn-quiet" onclick="closeModal('auditModal')">关闭</button>
   </div>
 </div>
 
@@ -552,8 +581,8 @@ body{font-family:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans
 
 <div class="toast" id="toast"></div>
 
-<script src="./api-client.js?v=4.6"></script>
-<script src="./editorial.js?v=4.6"></script>
+<script src="./api-client.js?v=4.7"></script>
+<script src="./editorial.js?v=4.7"></script>
 <script>
 // ===== 通用角色库（跨门店复用） =====
 function buildCommonPersonas(storeId) {
@@ -882,7 +911,7 @@ const GEO_FORMATS = [
   { id: 'video', platform: '短视频脚本', label: '短视频脚本', tone: '真实探店或品牌讲解', titleLen: 22, wordRange: '30-60秒',
     guidance: '依次输出片名和3–5段时间码，合计30–60秒。每段各写镜头、口播、字幕，区分已拍和待拍。末尾写资料来源、预约或核验动作。未获授权不露脸，不拍婴儿、客户资料或护理记录。无需话题标签。' },
 ];
-const APP_VERSION = 'v4.6';
+const APP_VERSION = 'v4.7';
 const DATA_VERSION = 3; // 数据结构版本，升级时增加
 
 let currentStore = 'nanjiao';
@@ -1846,6 +1875,30 @@ ${styleConfig.guidance ? '按所选格式输出。' : '直接输出正文，不�
 
 // ===== 生成与连接测试 =====
 const TOKEN_BUDGET = { xshort: 600, short: 1050, medium: 1500, long: 2150 };
+const ARTICLE_RANGE = { xshort:[100,200], short:[300,500], medium:[500,700], long:[700,1000] };
+const BATCH_PAUSE_CODES = new Set(['authentication', 'route', 'request', 'rate', 'network', 'upstream']);
+
+function bodySize(text) {
+  const lines = String(text || '').split('\n').map(l=>l.trim()).filter(Boolean);
+  const references = lines.findIndex(line=>/^(?:#{1,6}\s*)?(?:[【［\[]?资料来源|来源与待核|来源链接)/.test(line));
+  if(references>=0)lines.splice(references);
+  if (lines.length > 1) lines.shift();
+  return lines.filter(line=>!/^#\S/.test(line)).join('\n').replace(/https?:\/\/[^\s）)】>]+/gi, '')
+    .match(/[\p{L}\p{N}]/gu)?.length || 0;
+}
+
+function batchLengthCheck(text, context) {
+  const range = context.style === 'video' ? null : ARTICLE_RANGE[context.length];
+  const size = bodySize(text);
+  const outside = range && (size < range[0] || size > range[1]);
+  return { size, range, outside };
+}
+
+function batchBudget(config, length) {
+  const reasoning = /(?:reasoner|reasoning|thinking|(?:^|[\/_-])o[1-9](?:-|$)|(?:^|[\/_-])gpt-5(?:[.-]|$))/i.test(config.model);
+  const baseline = TOKEN_BUDGET[length];
+  return reasoning ? baseline + 2048 : baseline;
+}
 
 function loadApiProfiles() {
   let record;
@@ -2073,8 +2126,8 @@ function setStatus(id, text) {
 }
 
 const BATCH_LABELS = {
-  pending: '未发送', active: '正在生成', done: '已完成',
-  failed: '失败', cancelled: '已停止', partial: '有片段', truncated: '已截断',
+  pending: '未发送', active: '正在生成', done: '已完成', lengthReview: '篇幅待核',
+  failed: '失败', cancelled: '已停止', partial: '有片段', truncated: '输出上限截断',
 };
 
 function batchDocument(batch) {
@@ -2086,12 +2139,30 @@ function batchDocument(batch) {
 
 function renderBatchReview() {
   const review = document.getElementById('batchReview');
-  review.hidden = !lastBatchReview;
+  const batch = lastBatchReview;
+  review.hidden = !batch;
+  document.getElementById('batchDetails').hidden = !batch;
+  document.getElementById('batchTools').hidden = !batch;
+  const textCount = batch?.tasks.filter(task=>task.text).length || 0;
+  const completeCount = batch?.tasks.filter(task=>task.status==='done').length || 0;
+  document.getElementById('auditResultBtn').disabled=Boolean(activeGeneration)||!lastResult;
+  const pendingCount = batch?.tasks.filter(task=>task.prompt && task.status!=='done').length || 0;
+  const download = document.getElementById('downloadResultBtn');
+  download.disabled = Boolean(activeGeneration) || (batch ? !completeCount : !lastResult);
+  document.getElementById('downloadResultLabel').textContent = batch ? '批量下载完整稿' : '下载';
+  document.getElementById('retryBtn').hidden = Boolean(batch);
+  document.getElementById('batchRepairBtn').hidden = !pendingCount;
+  document.getElementById('batchRepairBtn').disabled = Boolean(activeGeneration);
+  document.getElementById('batchRepairBtn').textContent = pendingCount ? '批量补齐 ' + pendingCount + ' 篇' : '批量补齐';
+  document.getElementById('batchExportNote').textContent = batch
+    ? '完整稿 ' + completeCount + '/' + batch.tasks.length + ' 篇，已收到正文 ' + textCount + ' 篇。导出全部结果会标记失败、截断和篇幅待核。' : '';
   if (!lastBatchReview) { review.replaceChildren(); return; }
-  const rows = lastBatchReview.tasks.map((task, index) => {
+  const rows = batch.tasks.map((task) => {
     const row = document.createElement('details');
     const summary = document.createElement('summary');
-    summary.textContent = task.header.replace(/^## /, '') + ' · ' + BATCH_LABELS[task.status];
+    const stats = task.text ? batchLengthCheck(task.text,batch.context) : null;
+    summary.textContent = task.header.replace(/^## /, '') + ' · ' + BATCH_LABELS[task.status] +
+      (stats?.range ? ' · 正文约 ' + stats.size + ' 字 / 目标 ' + stats.range.join('–') + ' 字' : '');
     row.append(summary);
     if (task.text) {
       const preview = document.createElement('div');
@@ -2112,14 +2183,6 @@ function renderBatchReview() {
       note.className = 'review-note';
       note.textContent = task.error;
       row.append(note);
-    }
-    if (task.prompt && ['pending', 'failed', 'partial', 'truncated', 'cancelled'].includes(task.status)) {
-      const retry = document.createElement('button');
-      retry.className = 'btn btn-outline btn-xs';
-      retry.textContent = task.status === 'pending' ? '只生成此篇' : '只重试此篇';
-      retry.disabled = Boolean(activeGeneration);
-      retry.onclick = () => retryBatchArticle(index);
-      row.append(retry);
     }
     return row;
   });
@@ -2268,7 +2331,7 @@ function beginGeneration(mode, context) {
   const job = { config, controller: new AbortController(), mode, context };
   activeGeneration = job;
   lastGenerationMode = mode;
-  ['generateBtn', 'batchGenerateBtn', 'retryBtn', 'saveDraftBtn', 'restoreDraftBtn'].forEach(id => {
+  ['generateBtn', 'batchGenerateBtn', 'retryBtn', 'saveDraftBtn', 'restoreDraftBtn', 'downloadResultBtn', 'batchRepairBtn'].forEach(id => {
     document.getElementById(id).disabled = true;
   });
   const button = document.getElementById('cancelBtn');
@@ -2279,6 +2342,9 @@ function beginGeneration(mode, context) {
   document.getElementById('checkList').textContent = '';
   setStatus('generationStatus', '使用「' + config.name + '」连接 API…');
   document.getElementById('batchReview').hidden = true;
+  document.getElementById('batchDetails').hidden = true;
+  document.getElementById('batchTools').hidden = true;
+  document.getElementById('auditResultBtn').disabled = true;
   document.getElementById('resultWrap').classList.add('is-busy');
   renderReviewContext();
   if (typeof matchMedia === 'function' && matchMedia('(max-width: 960px)').matches) {
@@ -2381,24 +2447,7 @@ async function generateBatch() {
   const job = beginGeneration('batch', context);
   if (!job) return;
   const count = [5, 10, 15].includes(selectedBatchCount) ? selectedBatchCount : 5;
-  const progress = document.getElementById('batchProgress');
-  const fill = progress.querySelector('.progress-fill');
-  const batchStatus = document.getElementById('batchStatus');
   const extra = document.getElementById('batchExtraInstruction').value.trim();
-  const resultArea = document.getElementById('resultArea');
-  const failures = [];
-  let batch = null;
-  let truncated = 0;
-  let received = 0;
-  let lastMetrics;
-  let nextIndex = 0;
-  progress.style.display = 'block';
-  fill.style.width = '0%';
-
-  function displayResults() {
-    return batchDocument(batch);
-  }
-
   try {
     // Capture the plan before sending any requests so edits and store switching affect only future runs.
     const pool = [...store.personas];
@@ -2406,119 +2455,210 @@ async function generateBatch() {
     const tasks = Array.from({ length: count }, (_, index) => {
       if (!available.length) available = [...pool];
       const [persona] = available.splice(Math.floor(Math.random() * available.length), 1);
-      const scene = store.scenes[index % store.scenes.length];
-      const purpose = store.purposes[index % store.purposes.length];
+      const plan = typeof DebaoEditorial !== 'undefined' ? DebaoEditorial.planPersona(persona,store,style) : null;
+      const scene = context.scene || plan?.scene || store.scenes[index % store.scenes.length];
+      const purpose = context.purpose || plan?.purpose || store.purposes[index % store.purposes.length];
       return {
         header: '## 第 ' + (index + 1) + ' 篇 | ' + persona.name + ' | ' + (GEO_TOPICS[context.geoTopic]?.[0] || scene),
         status: 'pending', text: '',
         prompt: buildPrompt(persona, store, style, extra, {
-          ...context, scene, purpose, sellingPoints: persona.sellingPoints?.slice(0, 2) || [],
+          ...context, scene, purpose, sellingPoints: context.sellingPoints.length ? context.sellingPoints : (plan?.sellingPoints || persona.sellingPoints || []).slice(0, 2),
         }),
       };
     });
-    batch = { context: { ...context, batch: true, skipChecks: true }, tasks };
-    const update = () => {
-      const settled = received + failures.length;
-      fill.style.width = (settled / count * 100) + '%';
-      batchStatus.textContent = '已处理 ' + settled + '/' + count + ' 篇';
-      resultArea.textContent = displayResults();
-      setStatus('generationStatus', '批量生成中。已收到 ' + received + ' 篇，失败 ' + failures.length + ' 篇。');
-    };
-    update();
-    // Probe the first article on its own. If configuration is bad, avoid sending the rest.
-    let stopBatch = false;
-    const work = async (oneOnly = false) => {
-      while (!stopBatch && !job.controller.signal.aborted && nextIndex < tasks.length) {
-        const index = nextIndex++;
-        const task = tasks[index];
-        task.status = 'active';
-        try {
-          const result = await DebaoApi.request(job.config, {
-            messages: apiMessages(task.prompt),
-            maxTokens: TOKEN_BUDGET[length],
-            signal: job.controller.signal,
-          });
-          if (result.finishReason === 'length') truncated++;
-          task.status = result.finishReason === 'length' ? 'truncated' : 'done';
-          task.text = result.text;
-          received++;
-          lastMetrics = result.metrics;
-        } catch (error) {
-          if (error.code !== 'cancelled') {
-            failures.push({ index, error });
-            if (oneOnly || ['authentication', 'route', 'request', 'rate', 'network', 'upstream'].includes(error.code)) stopBatch = true;
-          }
-          task.status = error.partial ? 'partial' : error.code === 'cancelled' ? 'cancelled' : 'failed';
-          task.text = error.partial || '';
-          task.error = errorText(error);
-          lastMetrics = error.metrics;
-        }
-        update();
-        if (oneOnly) return;
-      }
-    };
-    await work(true);
-    if (!stopBatch && !job.controller.signal.aborted) {
-      await Promise.all([work(), work()]);
-    }
-    const outcome = job.controller.signal.aborted ? '已停止批量生成。' :
-      (received === count && !truncated ? '批量生成完成。' : '批量生成未全部完成。');
-    const skipped = count - received - failures.length;
-    const summary = outcome + '收到 ' + received + '/' + count + ' 篇，失败 ' + failures.length + ' 篇' +
-      (truncated ? '，其中收到的正文中有 ' + truncated + ' 篇被截断' : '') +
-      (skipped ? '，未完成或未发送 ' + skipped + ' 篇' : '') + '。';
-    const firstFailure = failures.slice().sort((a, b) => a.index - b.index)[0];
-    const failureDetail = firstFailure ? ' 第 ' + (firstFailure.index + 1) + ' 篇：' + errorText(firstFailure.error) : '';
-    batchStatus.textContent = summary;
-    setStatus('generationStatus', summary + failureDetail + (!displayResults() && lastResult ? ' 下方仍为上一次的结果。' : '') +
-      (lastMetrics ? ' 最近一次请求：' + metricsText(lastMetrics) : ''));
-    showToast(received === count && !truncated ? '✅ 批量生成完成' : '⚠️ 请查看批量结果');
+    const batch = { context: { ...context, batch: true, skipChecks: true }, tasks };
+    await deliverBatch(job, batch, tasks);
   } catch (error) {
     setStatus('generationStatus', '批量生成未完成。' + errorText(error));
   } finally {
-    const batchText = displayResults();
-    if (batch) lastBatchReview = batch;
-    if (batchText) {
-      lastResult = batchText;
-      lastResultContext = batch.context;
-    }
     finishGeneration();
   }
 }
 
-
-async function retryBatchArticle(index) {
+async function repairBatch() {
   const batch = lastBatchReview;
-  const task = batch?.tasks[index];
-  if (activeGeneration || !task?.prompt || !['pending', 'failed', 'partial', 'truncated', 'cancelled'].includes(task.status)) return;
+  const tasks = batch?.tasks.filter(task=>task.prompt && task.status!=='done') || [];
+  if (activeGeneration || !tasks.length) return;
   const job = beginGeneration('batch', batch.context);
   if (!job) return;
   try {
-    const result = await DebaoApi.request(job.config, {
-      messages: apiMessages(task.prompt),
-      maxTokens: TOKEN_BUDGET[batch.context.length],
-      signal: job.controller.signal,
-      onStatus: state => setStatus('generationStatus', '第 ' + (index + 1) + ' 篇 · ' + statusText(state)),
-    });
-    const truncated = result.finishReason === 'length';
-    task.status = truncated ? 'truncated' : 'done';
-    task.text = result.text;
-    task.error = '';
-    setStatus('generationStatus', '第 ' + (index + 1) + ' 篇' + (truncated ? '仍被截断。' : '已完成。') + metricsText(result.metrics));
-  } catch (error) {
-    // A failed retry must not replace an existing longer or usable draft.
-    if (!task.text && error.partial) { task.text = error.partial; task.status = 'partial'; }
-    else if (!task.text) task.status = error.code === 'cancelled' ? 'cancelled' : 'failed';
-    task.error = errorText(error);
-    setStatus('generationStatus', '第 ' + (index + 1) + ' 篇未完成。' + task.error + metricsText(error.metrics));
+    await deliverBatch(job,batch,tasks);
   } finally {
-    const text = batchDocument(batch);
-    if (text) {
-      lastResult = text;
-      lastResultContext = batch.context;
-    }
     finishGeneration();
   }
+}
+
+async function requestBatchArticle(job,context,task,onRepair) {
+  const original = batchBudget(job.config,context.length);
+  const cap = job.config.outputLimit || 8192;
+  const budget = Math.min(cap,original);
+  const bigger = Math.min(cap,8192,Math.max(budget+2048,budget*2));
+  const target = context.style==='video' ? null : ARTICLE_RANGE[context.length];
+  const retryInstruction = task.status==='lengthReview' ? '请重新生成完整稿，正文严格控制在 '+target.join('–')+' 字。' : '';
+  const request = (config,maxTokens,extra='') => DebaoApi.request(config,{messages:apiMessages(task.prompt+(extra?'\n【篇幅复核】'+extra:'')),
+    maxTokens,signal:job.controller.signal});
+  let first;
+  try {first=await request(job.config,budget,retryInstruction);}
+  catch(error) {
+    if(error.code!=='empty' || job.controller.signal.aborted)throw error;
+    const larger=error.finishReason==='length'||error.reasoningSeen;
+    if(!job.config.stream && (!larger || bigger<=budget))throw error;
+    onRepair();
+    return request({...job.config,stream:false},larger?bigger:budget,retryInstruction);
+  }
+  const length=batchLengthCheck(first.text,context);
+  const cut=first.finishReason==='length';
+  if(job.controller.signal.aborted || (cut && bigger<=budget) || (!cut && !length.outside))return first;
+  onRepair();
+  const instruction=cut
+    ? '上一次正文触及输出上限。请从开头重新生成一篇，直接写正文，留足完整结尾。'
+    : '上一次正文约 '+length.size+' 字。请从开头重新写一篇，正文严格控制在 '+target.join('–')+' 字，保留事实依据和完整结尾。';
+  try {
+    const next=await request(job.config,cut?bigger:budget,instruction);
+    if(next.finishReason!=='length' && (!batchLengthCheck(next.text,context).outside || cut))return next;
+    if(cut && bodySize(next.text)>bodySize(first.text))return next;
+    const gap=size=>Math.max(0,(target?.[0]||0)-size,size-(target?.[1]||Infinity));
+    if(!cut && next.finishReason!=='length' && gap(bodySize(next.text))<gap(length.size))return next;
+    return first;
+  } catch(error) {
+    return {...first,recoveryError:error};
+  }
+}
+
+async function deliverBatch(job,batch,queue) {
+  const progress=document.getElementById('batchProgress');
+  const fill=progress.querySelector('.progress-fill');
+  const batchStatus=document.getElementById('batchStatus');
+  const resultArea=document.getElementById('resultArea');
+  const count=batch.tasks.length;
+  let settled=0, nextIndex=0, stopCode='', lastMetrics, repairCount=0;
+  progress.style.display='block';
+  const update=()=>{
+    fill.style.width=(settled/queue.length*100)+'%';
+    const progressText='本轮已处理 '+settled+'/'+queue.length+' 篇'+(repairCount?'，其中 '+repairCount+' 篇正在或已尝试补写':'')+'。';
+    batchStatus.textContent=progressText;
+    setStatus('generationStatus',progressText);
+    resultArea.textContent=batchDocument(batch);
+  };
+  update();
+  const work=async(oneOnly=false)=>{
+    while(!stopCode&&!job.controller.signal.aborted&&nextIndex<queue.length) {
+      const task=queue[nextIndex++];
+      const previous={status:task.status,text:task.text};
+      try {
+        const result=await requestBatchArticle(job,batch.context,task,()=>{repairCount++;update();});
+        task.status=result.finishReason==='length'?'truncated':batchLengthCheck(result.text,batch.context).outside?'lengthReview':'done';
+        task.text=result.text;
+        const recoveryCode=result.recoveryError?.code;
+        task.error=result.recoveryError?'补写未完成，保留已收到的正文。'+errorText(result.recoveryError):'';
+        if(BATCH_PAUSE_CODES.has(recoveryCode))stopCode=recoveryCode;
+        lastMetrics=result.metrics;
+      } catch(error) {
+        if(BATCH_PAUSE_CODES.has(error.code))stopCode=error.code;
+        task.status=previous.text?previous.status:error.partial?'partial':error.code==='cancelled'?'cancelled':'failed';
+        task.text=previous.text||error.partial||'';
+        task.error=errorText(error);
+        lastMetrics=error.metrics;
+      }
+      settled++;update();
+      if(oneOnly)return;
+    }
+  };
+  // The first request checks provider-wide failures before the two workers start.
+  await work(true);
+  await Promise.all([work(),work()]);
+  lastBatchReview=batch;
+  lastResult=batchDocument(batch);
+  lastResultContext=batch.context;
+  const tally=status=>batch.tasks.filter(t=>t.status===status).length;
+  const received=batch.tasks.filter(t=>t.text).length;
+  const complete=tally('done'), failed=tally('failed'), skipped=tally('pending')+tally('cancelled');
+  const details=[['完整稿',complete],['输出上限截断',tally('truncated')],['篇幅待核',tally('lengthReview')],['有片段',tally('partial')]].filter(([,n])=>n).map(([label,n])=>label+' '+n+' 篇');
+  const outcome=job.controller.signal.aborted?'已停止批量生成。':complete===count?'批量生成完成。':stopCode?'本批次因接口异常暂停。':'本批次已处理，仍有篇目需要核对。';
+  const summary=outcome+'收到 '+received+'/'+count+' 篇，失败 '+failed+' 篇'+(details.length?'，'+details.join('，'):'')+
+    (skipped?'，未完成或未发送 '+skipped+' 篇':'')+'。';
+  const firstFailure=batch.tasks.find(t=>t.error);
+  batchStatus.textContent=summary;
+  setStatus('generationStatus',summary+(firstFailure?' '+firstFailure.header.replace(/^## /,'')+' · '+firstFailure.error:'')+metricsText(lastMetrics));
+  showToast(complete===count?'批量生成完成':'请查看批量结果');
+}
+
+function batchExport(batch, includeAll) {
+  const tasks=includeAll?batch.tasks:batch.tasks.filter(t=>t.status==='done');
+  if(!tasks.length)return '';
+  return tasks.map(task=>{
+    const stats=task.text?batchLengthCheck(task.text,batch.context):null;
+    const size=stats?.range?' · 正文约 '+stats.size+' 字（目标 '+stats.range.join('–')+' 字）':'';
+    return task.header+'\n\n'+BATCH_LABELS[task.status]+size+
+      (task.error?' · '+task.error:'')+(task.text?'\n\n'+task.text:'');
+  }).join('\n\n---\n\n');
+}
+
+let auditDrafts=[], auditBusy=false;
+function auditOriginal() {
+  if(activeGeneration)return;
+  const context=lastResultContext;
+  const channel=['gzh','xhs'].includes(context?.style)?context.style:'other';
+  const drafts=lastBatchReview?.tasks.filter(task=>task.text).map(task=>({
+    title:task.header.replace(/^## /,'')+' · '+BATCH_LABELS[task.status],text:task.text
+  })) || [{title:'当前原创稿',text:lastResult}];
+  openAudit(drafts,channel);
+}
+function openAudit(drafts,channel) {
+  if(auditBusy){showToast('请等本次识别完成。');return;}
+  auditDrafts=drafts.filter(d=>d.text?.trim()).map(d=>({...d}));
+  if(!auditDrafts.length){showToast('请先生成或填写正文。');return;}
+  document.getElementById('auditChannel').value=['xhs','gzh'].includes(channel)?channel:'other';
+  document.getElementById('auditSampleField').hidden=auditDrafts.length!==1;
+  document.getElementById('auditSample').value=auditDrafts.length===1?auditDrafts[0].text:'';
+  document.getElementById('auditStart').textContent=auditDrafts.length===1?'发送检测':'发送 '+auditDrafts.length+' 篇检测';
+  document.getElementById('auditConnection').open=false;
+  setStatus('auditStatus','');
+  drawAudit();
+  document.getElementById('auditModal').classList.add('show');
+}
+function drawAudit() {
+  const channel=document.getElementById('auditChannel').value;
+  document.getElementById('auditResults').replaceChildren(...auditDrafts.map(item=>{
+    const card=document.createElement('article');
+    const heading=document.createElement('strong');heading.textContent=item.title;
+    const score=document.createElement('p');score.textContent=item.result||'AI 生成识别 · 未检测';
+    const checks=DebaoEditorial.channelRisks(item.text,channel);
+    const list=document.createElement('ul');
+    for(const text of checks.length?checks:['未发现当前规则覆盖的显著文字风险。仍需人工核验。']){
+      const li=document.createElement('li');li.textContent=text;list.append(li);
+    }
+    const reminder=document.createElement('p');
+    reminder.textContent='发布前请核对平台最新规则及 AI 内容标识要求。';
+    card.append(heading,score,list,reminder);return card;
+  }));
+}
+async function runAudit() {
+  if(auditBusy||!auditDrafts.length)return;
+  const key=document.getElementById('auditCode').value.trim();
+  if(!key){setStatus('auditStatus','请先配置本机腾讯云识别并填写配对码。渠道风险提示可直接使用。');return;}
+  const sample=document.getElementById('auditSample').value.trim();
+  if(auditDrafts.length===1&&!sample){setStatus('auditStatus','请填写要检测的正文。');return;}
+  const button=document.getElementById('auditStart');
+  auditBusy=true;button.disabled=true;
+  let success=0;
+  try {
+    for(const [index,item] of auditDrafts.entries()){
+      const text=auditDrafts.length===1?sample:item.text.trim();
+      const note=(text!==item.text.trim()?' · 编辑后的样本':'')+(Array.from(text).length<350?' · 样本偏短，分数仅供参考':'');
+      setStatus('auditStatus','正在识别 '+(index+1)+'/'+auditDrafts.length+' 篇…');
+      try {
+        const score=await DebaoEditorial.tmsIdentify(text,key);
+        item.result='腾讯云 AI 生成识别分 · '+score+'/100'+note;
+        success++;
+      }catch(e){
+        item.result=e.message;drawAudit();
+        if(Array.from(text).length<=2000)break;
+      }
+      drawAudit();
+    }
+    setStatus('auditStatus','已得到 '+success+'/'+auditDrafts.length+' 篇识别分。'+(success<auditDrafts.length?'请查看未完成篇目的提示。':''));
+  }finally{auditBusy=false;button.disabled=false;}
 }
 
 // ===== 操作按钮 =====
@@ -2531,15 +2671,17 @@ function copyResult() {
   if (!lastResult) { showToast('⚠️ 还没有生成结果'); return; }
   copyText(lastResult);
 }
-function downloadResult() {
+function downloadResult(includeAll = false) {
   if (activeGeneration) { showToast('请等待任务结束或先停止生成'); return; }
-  if (!lastResult) { showToast('⚠️ 还没有生成结果'); return; }
+  const batch=lastBatchReview;
+  const text=batch?batchExport(batch,includeAll):lastResult;
+  if (!text) { showToast(batch?'本批次没有达到篇幅要求的完整稿。可导出全部结果与状态。':'还没有生成结果'); return; }
   const { store, style } = lastResultContext || generationContext();
-  const blob = new Blob([lastResult], {type:'text/markdown;charset=utf-8'});
+  const blob = new Blob([text], {type:'text/markdown;charset=utf-8'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `得宝${store.name}_${store.styles.find(s=>s.id===style).platform}_${new Date().toISOString().slice(0,10)}.md`;
+  a.download = `得宝${store.name}_${store.styles.find(s=>s.id===style).platform}_${batch?(includeAll?'批次全记录_':'批量完整稿_'):''}${new Date().toISOString().slice(0,10)}.md`;
   a.click(); URL.revokeObjectURL(url); showToast('💾 已下载');
 }
 function regenerate() {
@@ -3157,7 +3299,7 @@ function showToast(msg) {
 init();
 if (typeof DebaoEditorial !== 'undefined' && DebaoEditorial.mountDesk) {
   editorialDesk = DebaoEditorial.mountDesk({
-    getApiSettings, toast:showToast, openModal, showPane:showStudioPane,
+    getApiSettings, toast:showToast, openModal, openAudit, showPane:showStudioPane,
     isGenerating:()=>Boolean(activeGeneration),
     getStore:()=>({id:currentStore,name:STORES[currentStore].fullName,template:STORES[currentStore].promptTemplate,forbidden:STORES[currentStore].forbiddenWords}),
     snapshot:getWritingSnapshot, restoreWriting:applyWritingSnapshot,
