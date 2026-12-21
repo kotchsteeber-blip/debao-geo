@@ -372,21 +372,18 @@ body{font-family:var(--font-cn)}.intro h1,.modal h3,.panel-header h2,.editor-hea
 <div class="modal-overlay" id="auditModal" role="dialog" aria-modal="true" aria-labelledby="auditTitle">
   <div class="modal">
     <h3 id="auditTitle">AI 与渠道预审</h3>
-    <p class="field-note">渠道预审只提示可见风险。腾讯云识别分是对所提交文本的模型判断，不能证明作者身份、表示文章中有多少字由 AI 写成，或判断平台是否通过。</p>
+    <p class="field-note">检测在当前浏览器完成，免费、无需配置，也不会上传正文。AI 文风参考分表示与训练样本的相似倾向，无法核实作者身份、计算 AI 写作比例或预测平台审核。模板、清单和短稿也可能误判。</p>
     <div class="form-group">
       <label for="auditChannel">准备发布的渠道</label>
       <select id="auditChannel" onchange="drawAudit()"><option value="xhs">小红书</option><option value="gzh">微信公众号</option><option value="other">其他渠道</option></select>
     </div>
-    <div class="audit-result" id="auditResults"></div>
-    <details class="topic-edit" id="auditConnection">
-      <summary>腾讯云 AI 生成识别</summary>
-      <p class="field-note">点击识别才会把正文发往腾讯云，并可能计费。请勿提交个人资料。建议 350–2,000 字。</p>
-      <div class="form-group"><label for="auditCode">本机识别配对码</label><input id="auditCode" type="password" maxlength="64" autocomplete="off"></div>
-      <div class="form-group" id="auditSampleField"><label for="auditSample">提交检测的正文，可编辑</label><textarea id="auditSample" maxlength="10000" rows="4" placeholder="单篇正文或代表段落"></textarea></div>
-      <a class="field-note" href="https://github.com/kotchsteeber-blip/debao-geo#腾讯云-ai-生成识别" target="_blank" rel="noopener noreferrer">查看接入方式</a>
-      <div class="action-row"><button type="button" class="btn btn-primary" id="auditStart" onclick="runAudit()">发送检测</button></div>
+    <details class="topic-edit" id="auditSampleField">
+      <summary>查看或编辑检测样本</summary>
+      <div class="form-group"><label for="auditSample">只修改检测样本，原稿保持不变</label><textarea id="auditSample" maxlength="20000" rows="4" placeholder="建议至少保留 120 个汉字"></textarea></div>
     </details>
+    <div class="action-row"><button type="button" class="btn btn-primary" id="auditStart" onclick="runAudit()">开始免费检测</button></div>
     <p class="editor-status" id="auditStatus" role="status"></p>
+    <div class="audit-result" id="auditResults"></div>
     <button type="button" class="btn btn-quiet" onclick="closeModal('auditModal')">关闭</button>
   </div>
 </div>
@@ -582,7 +579,8 @@ body{font-family:var(--font-cn)}.intro h1,.modal h3,.panel-header h2,.editor-hea
 <div class="toast" id="toast"></div>
 
 <script src="./api-client.js?v=4.7"></script>
-<script src="./editorial.js?v=4.7"></script>
+<script src="./editorial.js?v=4.8"></script>
+<script src="./local-audit.js?v=4.8"></script>
 <script>
 // ===== 通用角色库（跨门店复用） =====
 function buildCommonPersonas(storeId) {
@@ -911,7 +909,7 @@ const GEO_FORMATS = [
   { id: 'video', platform: '短视频脚本', label: '短视频脚本', tone: '真实探店或品牌讲解', titleLen: 22, wordRange: '30-60秒',
     guidance: '依次输出片名和3–5段时间码，合计30–60秒。每段各写镜头、口播、字幕，区分已拍和待拍。末尾写资料来源、预约或核验动作。未获授权不露脸，不拍婴儿、客户资料或护理记录。无需话题标签。' },
 ];
-const APP_VERSION = 'v4.7.1';
+const APP_VERSION = 'v4.8';
 const DATA_VERSION = 3; // 数据结构版本，升级时增加
 
 let currentStore = 'nanjiao';
@@ -2600,7 +2598,7 @@ function batchExport(batch, includeAll) {
   }).join('\n\n---\n\n');
 }
 
-let auditDrafts=[], auditBusy=false;
+let auditDrafts=[];
 function auditOriginal() {
   if(activeGeneration)return;
   const context=lastResultContext;
@@ -2611,14 +2609,13 @@ function auditOriginal() {
   openAudit(drafts,channel);
 }
 function openAudit(drafts,channel) {
-  if(auditBusy){showToast('请等本次识别完成。');return;}
   auditDrafts=drafts.filter(d=>d.text?.trim()).map(d=>({...d}));
   if(!auditDrafts.length){showToast('请先生成或填写正文。');return;}
   document.getElementById('auditChannel').value=['xhs','gzh'].includes(channel)?channel:'other';
   document.getElementById('auditSampleField').hidden=auditDrafts.length!==1;
   document.getElementById('auditSample').value=auditDrafts.length===1?auditDrafts[0].text:'';
-  document.getElementById('auditStart').textContent=auditDrafts.length===1?'发送检测':'发送 '+auditDrafts.length+' 篇检测';
-  document.getElementById('auditConnection').open=false;
+  document.getElementById('auditStart').textContent=auditDrafts.length===1?'开始免费检测':'免费检测 '+auditDrafts.length+' 篇';
+  document.getElementById('auditSampleField').open=false;
   setStatus('auditStatus','');
   drawAudit();
   document.getElementById('auditModal').classList.add('show');
@@ -2628,7 +2625,7 @@ function drawAudit() {
   document.getElementById('auditResults').replaceChildren(...auditDrafts.map(item=>{
     const card=document.createElement('article');
     const heading=document.createElement('strong');heading.textContent=item.title;
-    const score=document.createElement('p');score.textContent=item.result||'AI 生成识别 · 未检测';
+    const score=document.createElement('p');score.textContent=item.result||'AI 文风参考分 · 未检测';
     const checks=DebaoEditorial.channelRisks(item.text,channel);
     const list=document.createElement('ul');
     for(const text of checks.length?checks:['未发现当前规则覆盖的显著文字风险。仍需人工核验。']){
@@ -2636,35 +2633,38 @@ function drawAudit() {
     }
     const reminder=document.createElement('p');
     reminder.textContent='发布前请核对平台最新规则及 AI 内容标识要求。';
-    card.append(heading,score,list,reminder);return card;
+    card.append(heading,score,list,reminder);
+    if(item.observations?.length){
+      const details=document.createElement('details');
+      const summary=document.createElement('summary');summary.textContent='查看文风观察';
+      const notes=document.createElement('ul');
+      for(const text of item.observations){const li=document.createElement('li');li.textContent=text;notes.append(li);}
+      details.append(summary,notes);card.append(details);
+    }
+    return card;
   }));
 }
-async function runAudit() {
-  if(auditBusy||!auditDrafts.length)return;
-  const key=document.getElementById('auditCode').value.trim();
-  if(!key){setStatus('auditStatus','请先配置本机腾讯云识别并填写配对码。渠道风险提示可直接使用。');return;}
+function runAudit() {
+  if(!auditDrafts.length)return;
   const sample=document.getElementById('auditSample').value.trim();
   if(auditDrafts.length===1&&!sample){setStatus('auditStatus','请填写要检测的正文。');return;}
-  const button=document.getElementById('auditStart');
-  auditBusy=true;button.disabled=true;
-  let success=0;
-  try {
-    for(const [index,item] of auditDrafts.entries()){
-      const text=auditDrafts.length===1?sample:item.text.trim();
-      const note=(text!==item.text.trim()?' · 编辑后的样本':'')+(Array.from(text).length<350?' · 样本偏短，分数仅供参考':'');
-      setStatus('auditStatus','正在识别 '+(index+1)+'/'+auditDrafts.length+' 篇…');
-      try {
-        const score=await DebaoEditorial.tmsIdentify(text,key);
-        item.result='腾讯云 AI 生成识别分 · '+score+'/100'+note;
-        success++;
-      }catch(e){
-        item.result=e.message;drawAudit();
-        if(Array.from(text).length<=2000)break;
-      }
-      drawAudit();
+  if(typeof DebaoLocalAudit==='undefined'){setStatus('auditStatus','本地检测脚本加载失败，请刷新工坊后重试。');return;}
+  let scored=0;
+  for(const item of auditDrafts){
+    const text=auditDrafts.length===1?sample:item.text;
+    const audit=DebaoLocalAudit.auditText(text);
+    const note=text.trim()!==item.text.trim()?' · 编辑后的样本':'';
+    if(audit.status==='scored'){
+      scored++;
+      item.result='AI 文风参考分 · '+audit.score+'/100'+note+(audit.length<250?' · 样本较短，误判风险较高':'');
+    }else{
+      item.result=audit.status==='long'?'样本超过 20,000 字符，请选取代表段落。':'中文样本不足，建议选取至少 120 个汉字的连贯正文。';
     }
-    setStatus('auditStatus','已得到 '+success+'/'+auditDrafts.length+' 篇识别分。'+(success<auditDrafts.length?'请查看未完成篇目的提示。':''));
-  }finally{auditBusy=false;button.disabled=false;}
+    item.observations=audit.observations;
+  }
+  drawAudit();
+  setStatus('auditStatus','已在浏览器完成 '+auditDrafts.length+' 篇检测，'+scored+' 篇给出参考分。'+
+    (scored<auditDrafts.length?'其余篇目请查看样本提示。':''));
 }
 
 // ===== 操作按钮 =====
