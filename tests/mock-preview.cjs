@@ -13,6 +13,7 @@ const assets = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/api-client.js': ['api-client.js', 'text/javascript; charset=utf-8'],
   '/editorial.js': ['editorial.js', 'text/javascript; charset=utf-8'],
+  '/site-categories.json': ['site-categories.json', 'application/json; charset=utf-8'],
 };
 
 http.createServer((req, res) => {
