@@ -73,6 +73,8 @@ body{font-family:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans
 body{font-family:var(--font-cn)}.intro h1,.modal h3,.panel-header h2,.editor-head h2{font-family:var(--font-cn);font-weight:750;letter-spacing:0}.intro{background:linear-gradient(112deg,#3d2515,#6b4828)}.intro p,.store-control>span{color:#f5ecd9}.store-switch{border-color:#b89461;background:#3d2515}.store-switch button{color:#f5ecd9}.intro-art{opacity:.42}.panel-index,.eyebrow,.editor-label{font-family:var(--font-cn)}.editor-head{background:#fcf8f0}.panel-header{background:#fcf8f0;border-radius:16px 16px 0 0}.btn-primary,.btn-gold{background:var(--pine);border-color:var(--pine);color:#fffdfa}.btn-primary:hover,.btn-gold:hover{background:var(--pine-strong);border-color:var(--pine-strong)}.btn-outline:hover,.btn-quiet:hover{background:var(--sand)}.chip.selected,.style-btn.selected,.filter-tag.active,.compare-mode-btn.selected,.persona-card.selected,.competitor-card.selected,.knowledge-card.selected,.inspect-guide li[aria-current=step]{border-color:#a98150}.topic-table th{background:#efe3d1}.generation-status,.ed-feedback[data-state=success]{background:#f4ead8;border-color:#c9a96e}.require{color:#87442c;background:#f8e6d9}.optional{color:#67584a;background:#eee7dd}.result-area{font-family:var(--font-cn);line-height:1.75}.topic-table td{line-height:1.6}.studio-nav button{font-weight:650}.studio-nav button.active,.studio-nav button[aria-pressed=true]{background:var(--sand);border-color:var(--pine)}
 #batchTools{margin:12px 0}#batchDetails{margin:10px 0}#batchDetails>summary{cursor:pointer;color:var(--pine);font-weight:650;padding:7px 0}.audit-result{display:grid;gap:7px;margin-top:8px}.audit-result article{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);overflow-wrap:anywhere}.audit-result p,.audit-result li{font-size:13px}.audit-result ul{padding-left:20px;margin:5px 0}.audit-result strong{color:var(--pine)}
 .audit-decision{font-weight:700;border-radius:6px;padding:6px 9px;background:#f6ecd9;color:#5d3a1a}.audit-decision[data-state=revise]{background:#fbe9e4;color:#842d21}.audit-decision[data-state=ready]{background:#e6f1e9;color:#215238}.audit-manual{display:flex;align-items:flex-start;gap:7px;font-size:13px;padding:5px 0}.audit-manual input{margin-top:3px}
+#promptEditor{min-height:clamp(210px,42dvh,375px);font-family:var(--font-cn);line-height:1.65}
+#promptMode{margin-bottom:10px}.prompt-reference{margin-top:12px}.prompt-reference summary{cursor:pointer;color:var(--pine);font-weight:650}.prompt-reference pre{max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:13px;margin:8px 0 0}
 </style>
 </head>
 <body>
@@ -400,16 +402,25 @@ body{font-family:var(--font-cn)}.intro h1,.modal h3,.panel-header h2,.editor-hea
 
 <!-- 提示词管理弹窗 -->
 <div class="modal-overlay" id="promptModal">
-  <div class="modal">
-    <h3>📝 提示词管理 — <span id="promptStoreLabel"></span></h3>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="promptTitle">
+    <h3 id="promptTitle">门店提示词 · <span id="promptStoreLabel"></span></h3>
+    <p class="field-note" id="promptMode" role="status"></p>
     <div class="form-group">
-      <label>提示词内容（Markdown）</label>
-      <textarea id="promptEditor" style="min-height:350px;font-family:monospace;font-size:12px"></textarea>
+      <label for="promptEditor">可编辑的写作提示词（Markdown）</label>
+      <textarea id="promptEditor" aria-describedby="promptHelp" oninput="updatePromptMode()"></textarea>
     </div>
-    <div class="api-key-hint">⚠️ 修改提示词会直接影响文章生成质量，请谨慎编辑。支持 Markdown 格式。</div>
-    <button class="btn btn-primary" onclick="savePrompt()">💾 保存提示词</button>
-    <button class="btn btn-outline" onclick="exportStructuredPrompt()" style="margin-left:8px">📄 导出结构化配置</button>
-    <button class="btn btn-outline" onclick="closeModal('promptModal')" style="margin-left:8px">关闭</button>
+    <p class="field-note" id="promptHelp">保存后只影响本门店的原创、GEO、素材二创及选题巡检。角色、平台、篇幅等按当次设置加入，事实核验与合规规则仍然适用。写作请求最多采用 6,000 个字符。</p>
+    <div class="editor-actions">
+      <button type="button" class="btn btn-primary" onclick="savePrompt()">保存提示词</button>
+      <button type="button" class="btn btn-outline" onclick="previewDefaultPrompt()">恢复默认</button>
+      <button type="button" class="btn btn-quiet" onclick="closeModal('promptModal')">关闭</button>
+    </div>
+    <details id="promptReference" class="prompt-reference">
+      <summary>查看本店结构化资料</summary>
+      <p class="field-note">以下是当前门店的资料摘要，不能当作公开证据。卖点与话术请在「资料管理 → 卖点管理」修改。</p>
+      <pre id="promptReferenceBody"></pre>
+      <button type="button" class="btn btn-outline" onclick="exportStructuredPrompt()">导出结构化配置</button>
+    </details>
   </div>
 </div>
 
@@ -992,7 +1003,7 @@ const GEO_FORMATS = [
   { id: 'video', platform: '短视频脚本', label: '短视频脚本', tone: '真实探店或品牌讲解', titleLen: 22, wordRange: '30-60秒',
     guidance: '依次输出片名和3–5段时间码，合计30–60秒。每段各写镜头、口播、字幕，区分已拍和待拍。末尾写资料来源、预约或核验动作。未获授权不露脸，不拍婴儿、客户资料或护理记录。无需话题标签。' },
 ];
-const APP_VERSION = 'v4.11.0';
+const APP_VERSION = 'v4.11.1';
 const DATA_VERSION = 3; // 数据结构版本，升级时增加
 
 let currentStore = 'nanjiao';
@@ -1907,6 +1918,31 @@ function randomPersona() {
 }
 
 // ===== 提示词构建 =====
+const STORE_PROMPT_LIMIT = 6000;
+const STORE_WRITING_FOCUS = {
+  nanjiao: '围绕护理交接、感控记录、餐食沟通和套餐范围选题。优先给出家长能当面询问或查阅记录的步骤。',
+  debao: '围绕独栋环境、房间隔音、空中花园、厨房和夜间照护选题。把环境感受与可核对的服务安排分开说明。',
+  zhiduobao: '围绕智能房控、高空大平层、护士照护、自有产康和月子膳食选题。用现场演示、房型核对或书面服务说明支撑内容。未核实的荣誉、报价和服务细节留待核对。',
+};
+function defaultStorePrompt(storeId, store=STORES[storeId]) {
+  return [
+    '# '+store.fullName+'写作提示词',
+    '## 写作口吻\n从家长的真实问题起笔，写具体场景和能核验的动作，词句自然简洁。少用空泛形容词，避免把角色设定写成真实入住经历。',
+    '## 本店写作重点\n'+STORE_WRITING_FOCUS[storeId],
+    '## 资料使用\n只使用当前门店的资料。围绕本次主题选择相关卖点，区分已核实事实和待确认事项。价格、资质、奖项、护理配置和服务承诺须有可追溯依据。按本次所选平台、篇幅和发布规则完成稿件。',
+  ].join('\n\n');
+}
+function savedStorePrompt(store) {
+  return (store.promptTemplate || '').trim();
+}
+function effectiveStorePrompt(storeId, store=STORES[storeId]) {
+  return (savedStorePrompt(store) || defaultStorePrompt(storeId,store)).slice(0,STORE_PROMPT_LIMIT);
+}
+function editorialStoreContext(storeId=currentStore) {
+  const store = STORES[storeId];
+  return {id:storeId,name:store.fullName,template:effectiveStorePrompt(storeId,store),
+    forbidden:store.forbiddenWords,internalNotes:storeId==='zhiduobao'?store.extraInfo:''};
+}
 function tagInstruction(store) {
   const tags=store.optionalTags.slice(0,6);
   return '文末带标签：必带 '+store.mandatoryTags.join(' ')+(tags.length?'，再选 '+Math.min(2,tags.length)+(tags.length>2?'–'+Math.min(4,tags.length):'')+' 个相关标签：'+tags.join(' '):'')+'。';
@@ -1930,7 +1966,7 @@ function geoWritingPrompt(persona,store,style,extra,{storeId,length,scene,purpos
     '先回答问题，再给具体核对步骤。不要虚构评价、链接、服务事实或疗效。避免绝对化宣传和焦虑营销。健康疑问请咨询有资质的医疗人员。禁用词：'+store.forbiddenWords.join('、')+'。',
     '【输出】'+(style.id==='video'?'30–60秒。':lengthTarget(ARTICLE_RANGE[length])+' 首行标题不超过 '+style.titleLen+' 字，空一行后写完整正文。文末另列资料来源与公开链接。'),
     style.guidance||tone+' '+tagInstruction(store),
-    store.promptTemplate?.trim()?'【门店文风补充】仅采纳符合选题、公开证据和篇幅的写法。'+store.promptTemplate.trim().slice(0,1200):'',
+    '【门店写作提示】仅采纳符合选题、公开证据和篇幅的写法。\n'+effectiveStorePrompt(storeId,store),
     extra?'【本次补充】仅采纳符合选题、公开证据和篇幅的部分。'+extra.slice(0,1000):'',
     '以用户问题、资料边界和篇幅为准。正文必须完整，别输出写作过程。',
   ].filter(Boolean).join('\n\n');
@@ -2033,7 +2069,8 @@ ${writingGuideBlock(store,'purpose',appliedPurpose)}
 3. 角色仅用于语气和关注点。不得把虚构的人设写成真实入住评价、采访或亲历故事，不得杜撰竞品负面经历。
 4. ${styleConfig.guidance || tagInstruction(store)}
 5. 禁用绝对化用语、医疗效果承诺、焦虑营销。不得杜撰价格、排名、客户反馈、护理资质或比例，也不得把未经核验的卖点当事实。遇健康症状请提示咨询有资质的医疗人员。
-${store.promptTemplate?.trim() ? '\n【门店写作补充】遵循上述红线：\n' + store.promptTemplate.trim() : ''}
+【门店写作提示】遵循上述红线：
+${effectiveStorePrompt(storeId,store)}
 ${extraInstruction ? '\n【本次补充】遵循上述红线：\n' + extraInstruction : ''}
 
 ${styleConfig.guidance ? '按所选格式输出。' : '直接输出稿件，不要"标题："前缀。'}${style==='video'?'':'\n篇幅要求优先于附加提示的长度限制。第一行单独写短标题，空一行后开始正文。文末单独列资料来源及话题标签。提交前检查正文达到要求，保留完整结尾。'}`;
@@ -2992,15 +3029,59 @@ function deleteApiProfile() {
 }
 
 // ===== 提示词管理 =====
+let promptEditorStore = '';
+function updatePromptMode() {
+  if (!promptEditorStore) return;
+  const store = STORES[promptEditorStore];
+  const custom = savedStorePrompt(store);
+  const shown = document.getElementById('promptEditor').value.trim();
+  const saved = custom || defaultStorePrompt(promptEditorStore,store);
+  document.getElementById('promptMode').textContent = shown.length > STORE_PROMPT_LIMIT
+    ? '内容超过 6,000 个字符。原文已保留，请缩短后再保存。'
+    : shown !== saved ? '有未保存的修改。' : custom ? '正在使用本店已保存的提示词。' : '正在使用本店默认提示词，可直接编辑。';
+}
 function openPromptModal() {
   const store = STORES[currentStore];
+  promptEditorStore = currentStore;
   document.getElementById('promptStoreLabel').textContent = store.fullName;
-  document.getElementById('promptEditor').value = store.promptTemplate || '';
+  document.getElementById('promptEditor').value = savedStorePrompt(store) || defaultStorePrompt(currentStore,store);
+  document.getElementById('promptReference').open = false;
+  document.getElementById('promptReferenceBody').textContent = [
+    '门店简介\n'+store.extraInfo,
+    '位置表述\n'+(store.locationVariants.join('、') || '暂无'),
+    '卖点\n'+(store.sellingPoints.map(point => '• '+point.label).join('\n') || '暂无'),
+    '强制标签\n'+(store.mandatoryTags.join(' ') || '暂无'),
+  ].join('\n\n');
+  updatePromptMode();
   document.getElementById('promptModal').classList.add('show');
+  document.getElementById('promptEditor').focus?.();
+}
+function previewDefaultPrompt() {
+  if (!promptEditorStore || promptEditorStore !== currentStore) return;
+  const store = STORES[promptEditorStore];
+  document.getElementById('promptEditor').value = defaultStorePrompt(promptEditorStore,store);
+  updatePromptMode();
 }
 function savePrompt() {
-  STORES[currentStore].promptTemplate = document.getElementById('promptEditor').value;
-  saveToStorage(); closeModal('promptModal'); showToast('✅ 提示词已保存');
+  if (!promptEditorStore || promptEditorStore !== currentStore) return;
+  const store = STORES[promptEditorStore];
+  const value = document.getElementById('promptEditor').value.trim();
+  if (!value || value.length > STORE_PROMPT_LIMIT) {
+    document.getElementById('promptMode').textContent = value
+      ? '内容超过 6,000 个字符，请缩短后再保存。'
+      : '提示词不能为空。要使用内置版本，请点击「恢复默认」再保存。';
+    return;
+  }
+  const previous = store.promptTemplate;
+  store.promptTemplate = value === defaultStorePrompt(promptEditorStore,store) ? null : value;
+  try { saveToStorage(); }
+  catch {
+    store.promptTemplate = previous;
+    document.getElementById('promptMode').textContent = '保存失败，请检查本机存储后重试。编辑内容仍保留。';
+    return;
+  }
+  closeModal('promptModal');
+  showToast(store.promptTemplate ? '已保存'+store.name+'的提示词' : '已恢复'+store.name+'的默认提示词');
 }
 
 // ===== 结构化导出 =====
@@ -3114,6 +3195,14 @@ ${store.knowledge.map((k, i) => `### ${i+1}. 【${k.category}】${k.title}
 - **标签**：${(k.tags || []).join('、') || '无'}
 - **创建时间**：${k.createdAt || '未知'}
 `).join('\n')}
+
+---
+
+## 十一、门店写作提示词
+
+> ${savedStorePrompt(store)?'已保存的本店提示词':'内置默认提示词'}。导出的是已保存版本。
+
+${(savedStorePrompt(store)||defaultStorePrompt(currentStore,store)).split('\n').map(line=>'> '+line).join('\n')}
 
 ---
 
@@ -3549,6 +3638,7 @@ function openModal(id) {
 }
 function closeModal(id) {
   document.getElementById(id).classList.remove('show');
+  if (id === 'promptModal') promptEditorStore = '';
 }
 
 function showStudioPane(pane) {
@@ -3572,8 +3662,7 @@ if (typeof DebaoEditorial !== 'undefined' && DebaoEditorial.mountDesk) {
   editorialDesk = DebaoEditorial.mountDesk({
     getApiSettings, toast:showToast, openModal, openAudit, showPane:showStudioPane,
     isGenerating:()=>Boolean(activeGeneration),
-    getStore:()=>({id:currentStore,name:STORES[currentStore].fullName,template:STORES[currentStore].promptTemplate,forbidden:STORES[currentStore].forbiddenWords,
-      internalNotes:currentStore==='zhiduobao'?STORES[currentStore].extraInfo:''}),
+    getStore:editorialStoreContext,
     snapshot:getWritingSnapshot, restoreWriting:applyWritingSnapshot,
     revision:()=>Number(localStorage.getItem('geoworkshop_writing_saved') || 0),
   });
