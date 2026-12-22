@@ -721,3 +721,68 @@ test('Zhiduobao mock original, GEO, and batch use only the active store data',as
   ui.run("currentStore='zhiduobao'; renderGeoSource()");
   assert.match(ui.element('geoEvidence').value,/门店内部资料 · 待核/);
 });
+
+test('prompt editor displays each store’s effective default and matching reference details',()=>{
+  const ui=loadApp();
+  const sets=[
+    ['nanjiao',/得宝月子中心南郊店写作提示词/,/感控记录/],
+    ['debao',/得宝月子中心德宝店写作提示词/,/空中花园/],
+    ['zhiduobao',/智多宝月子中心写作提示词/,/智能房控/],
+  ];
+  for(const [id,title,focus] of sets){
+    ui.run(`currentStore='${id}'; openPromptModal()`);
+    const value=ui.element('promptEditor').value;
+    assert.match(value,title);
+    assert.match(value,focus);
+    assert.match(ui.element('promptMode').textContent,/内置|默认提示词/);
+    assert.equal(value,ui.run('effectiveStorePrompt(currentStore)'));
+    assert.ok(ui.element('promptReferenceBody').textContent.includes(ui.run('STORES[currentStore].extraInfo')));
+  }
+  assert.doesNotMatch(ui.element('promptReferenceBody').textContent,/德宝花园|25800|独栋别墅/);
+});
+
+test('saved store prompt is used by original, GEO, rewrite and inspection while policy remains',()=>{
+  const ui=loadApp();
+  const {editorialMessages}=require('../editorial.js');
+  ui.run("currentStore='zhiduobao'; openPromptModal()");
+  // A custom section beyond the previous GEO-only 1,200-character cap is still used.
+  const custom='先给核对步骤。'.repeat(190)+'仅本店的自定义段落';
+  ui.element('promptEditor').value=custom;
+  ui.run('updatePromptMode(); savePrompt()');
+  const restored=loadApp(null,Object.fromEntries(ui.storage));
+  restored.run("currentStore='zhiduobao'; openPromptModal()");
+  assert.equal(restored.element('promptEditor').value,custom);
+  assert.match(restored.element('promptMode').textContent,/已保存/);
+  const original=restored.run("buildPrompt(STORES.zhiduobao.personas[0], STORES.zhiduobao, 'xhs', '')");
+  const geo=restored.run("buildPrompt(STORES.zhiduobao.personas[0], STORES.zhiduobao, 'official', '', {geoTopic:'care'})");
+  assert.ok(original.includes(custom));
+  assert.ok(geo.includes(custom));
+  assert.match(original,/写作红线/);
+  assert.match(geo,/来源边界/);
+  for(const mode of ['rewrite','inspect']){
+    const [system]=editorialMessages({store:restored.run('editorialStoreContext()'),channel:'official',mode});
+    assert.ok(system.content.includes(custom));
+    assert.match(system.content,/不可被门店提示/);
+  }
+  assert.equal(restored.run('STORES.debao.promptTemplate'),null);
+  assert.equal(restored.run('STORES.nanjiao.promptTemplate'),null);
+});
+
+test('restore default is staged, old prompts are retained, and defaults export',async()=>{
+  const ui=loadApp(null,{geoworkshop_prompts:JSON.stringify({debao:'沿用我的旧模板',nanjiao:'    '})});
+  ui.run("openPromptModal()");
+  assert.match(ui.element('promptEditor').value,/南郊店写作提示词/);
+  ui.run("currentStore='debao'; openPromptModal(); previewDefaultPrompt()");
+  assert.match(ui.element('promptEditor').value,/德宝店写作提示词/);
+  assert.match(ui.element('promptMode').textContent,/未保存/);
+  assert.equal(ui.run('STORES.debao.promptTemplate'),'沿用我的旧模板');
+  ui.run("closeModal('promptModal'); openPromptModal()");
+  assert.equal(ui.element('promptEditor').value,'沿用我的旧模板');
+  ui.element('promptEditor').value='';
+  ui.run('savePrompt()');
+  assert.match(ui.element('promptMode').textContent,/不能为空/);
+  assert.equal(ui.run('STORES.debao.promptTemplate'),'沿用我的旧模板');
+  ui.run('previewDefaultPrompt(); savePrompt(); exportStructuredPrompt()');
+  assert.equal(ui.run('STORES.debao.promptTemplate'),null);
+  assert.match(await ui.download().text(),/十一、门店写作提示词[\s\S]*德宝店写作提示词/);
+});
