@@ -657,3 +657,67 @@ test('local draft restores articles and statuses without credentials or prompts'
   assert.equal(reopened.storage.has('geoworkshop_article_draft'), false);
   assert.match(reopened.element('resultArea').textContent, /可恢复的文章/);
 });
+
+
+test('Zhiduobao defaults preserve its seven selling points, 34 roles and store-only tags',()=>{
+  const ui=loadApp();
+  const store=JSON.parse(ui.run('JSON.stringify(STORES.zhiduobao)'));
+  assert.deepEqual(store.sellingPoints.map(({id,limit,variants})=>[id,limit,variants.length]),[
+    ['zhineng',99,6],['huanjing',99,6],['hushi',99,6],['chankang',99,5],
+    ['yueshi',99,6],['rongyu',3,6],['dili',99,5],
+  ]);
+  assert.equal(store.personas.length,34);
+  assert.equal(store.personas[0].name,'冷战中的二胎妈');
+  assert.equal(store.personas.at(-1).name,'陪闺蜜探店的旁观者');
+  for(const p of store.personas){
+    assert.ok(p.bio&&p.tagline&&p.style);
+    assert.ok(p.sellingPoints.every(id=>store.sellingPoints.some(s=>s.id===id)));
+  }
+  assert.deepEqual(store.locationVariants,['番禺亚运城','毗邻亚运城','港资集团大健康产业园内','番禺石楼','番禺本地','广州番禺']);
+  assert.deepEqual(store.mandatoryTags,['#智多宝月子中心','#番禺月子中心','#广州月子中心','#番禺性价比高的月子中心','#月嫂vs月中心','#番禺本地人坐月子推荐']);
+  assert.deepEqual(store.optionalTags,['#广州月子会所','#月子中心','#坐月子']);
+  assert.equal(store.styles.length,6);
+  assert.equal(store.forbiddenWords.length,13);
+  assert.deepEqual([store.competitors,store.knowledge],[[],[]]);
+  assert.doesNotMatch(JSON.stringify(store),/得宝月子中心|桥南|独栋别墅|25800|德宝花园/);
+});
+
+test('an older backup preserves independent Zhiduobao defaults and new store edits round trip',()=>{
+  const ui=loadApp();
+  ui.run("applyWritingSnapshot({stores:{debao:{promptTemplate:'旧备份专属资料'}}})");
+  assert.equal(ui.run('STORES.zhiduobao.personas.length'),34);
+  assert.equal(ui.run('STORES.zhiduobao.promptTemplate'),null);
+  ui.run("STORES.zhiduobao.promptTemplate='智多宝专属风格'; saveToStorage()");
+  const restored=loadApp(null,Object.fromEntries(ui.storage));
+  assert.equal(restored.run('STORES.zhiduobao.promptTemplate'),'智多宝专属风格');
+  assert.equal(restored.run('STORES.debao.promptTemplate'),'旧备份专属资料');
+});
+
+test('Zhiduobao mock original, GEO, and batch use only the active store data',async()=>{
+  const sent=[];
+  const result='# 到店先核对\n\n'+'请向门店询问书面的照护安排和费用'.repeat(30)+'。\n\n#智多宝月子中心';
+  const ui=loadApp(async(url,opts)=>{sent.push(JSON.parse(opts.body));return article(result);});
+  ui.enablePlanner();
+  ui.element('shuffleFollow').checked=true;
+  ui.run("currentStore='zhiduobao'; renderStoreSwitch(); randomPersona(); selectedLength='short'");
+  await ui.run('generateArticle()');
+  assert.equal(sent.length,1);
+  assert.match(sent[0].messages[0].content,/本门店内部配置/);
+  assert.match(sent[0].messages[0].content,/#智多宝月子中心/);
+  ui.element('geoTopic').value='visit';
+  ui.run('fillGeoEvidence()');
+  assert.match(ui.element('geoEvidence').value,/门店内部资料 · 待核/);
+  assert.doesNotMatch(ui.element('geoEvidence').value,/https|桥南/);
+  await ui.run("selectedStyle='official'; generateArticle()");
+  await ui.run("selectedStyle='xhs'; selectedBatchCount=5; generateBatch()");
+  assert.equal(sent.length,7);
+  assert.ok(sent.slice(1).every(x=>x.messages[0].content.includes('没有已核验的官网')));
+  for(const req of sent){
+    assert.doesNotMatch(JSON.stringify(req.messages),/debaoyuezi|得宝月子中心|桥南|25800|独栋别墅/);
+  }
+  assert.equal(ui.run("lastBatchReview.tasks.filter(t=>t.status==='done').length"),5);
+  ui.run("currentStore='debao'; renderGeoSource(); fillGeoEvidence()");
+  assert.match(ui.element('geoEvidence').value,/tid=19/);
+  ui.run("currentStore='zhiduobao'; renderGeoSource()");
+  assert.match(ui.element('geoEvidence').value,/门店内部资料 · 待核/);
+});
