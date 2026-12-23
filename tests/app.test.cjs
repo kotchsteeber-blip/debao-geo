@@ -440,7 +440,7 @@ test('two simulated XHS drafts use different in-stay roles and avoid invented te
 
 test('in-stay persona rewrites guide and prospect tone into first-person daily sharing',async()=>{
   const calls=[];
-  const bad='# 月子餐怎么选\n\n正在了解月子中心的宝妈，选店时要先看菜单，再问清忌口怎么登记、反馈找谁、调整是否另收费。建议大家把这些细节确认下来，才能知道餐食是否适合自己。';
+  const bad='# 入住几天，我总忍不住看婴儿室\n\n我这两天最在意的，其实是婴儿室消毒这件事。送宝宝过去托管时，我看到门边贴着消毒管理说明，可是具体几点消毒、消毒时宝宝怎么安排，我还没问清楚，打算找护理站确认一下。房间这块我睡得浅，夜里对声音也比较敏感，这些具体安排我还没问清，暂时记着。还有餐食，我更在意菜咸不咸、油不油，这些是我接下来想弄明白的。';
   const good='# 在这里，吃饭这件小事让我很在意\n\n住进来以后，我每天都会留意自己吃得合不合口。比起菜单写得多丰富，我更在意实际吃饭时的感受，也会把自己的口味和忌口认真说清楚。最近我常想着，休息和吃饭都能按自己的节奏慢慢来，心里会踏实一些。对我来说，这些细小的日常比一张漂亮菜单更有分量。';
   const ui=loadApp(async(_,request)=>{
     calls.push(JSON.parse(request.body));
@@ -451,8 +451,9 @@ test('in-stay persona rewrites guide and prospect tone into first-person daily s
   assert.equal(calls.length,2);
   assert.match(calls[0].messages[0].content,/角色阶段：入住中的宝妈/);
   assert.match(calls[1].messages[0].content,/删除选店攻略、科普介绍、通用流程、核验清单/);
+  assert.match(calls[1].messages[0].content,/接下来想弄明白/);
   assert.match(ui.element('resultArea').textContent,/住进来以后，我每天都会留意/);
-  assert.doesNotMatch(ui.element('resultArea').textContent,/正在了解|准备入住|建议大家|选店时要先看/);
+  assert.doesNotMatch(ui.element('resultArea').textContent,/正在了解|准备入住|建议大家|选店时要先看|还没问清|打算找护理站|暂时记着|接下来想弄明白/);
   assert.match(ui.element('generationStatus').textContent,/文章生成完成/);
 });
 
@@ -462,8 +463,13 @@ test('in-stay validator requires first-person living perspective and leaves othe
   assert.equal(ui.run(`inStayStageMismatch('正在了解月子中心，我最关心餐食',${JSON.stringify(persona)})`),true);
   assert.equal(ui.run(`inStayStageMismatch('住月子中心期间，餐食调整条件应有书面说明。',${JSON.stringify(persona)})`),true);
   assert.equal(ui.run(`inStayStageMismatch('我住进来以后，最在意的是每天吃得合不合口。',${JSON.stringify(persona)})`),false);
+  assert.equal(ui.run(`inStayStageMismatch('我还没问过，打算找护理站确认一下。',${JSON.stringify(persona)})`),true);
+  assert.equal(ui.run(`inStayStageMismatch('这些是我接下来想弄明白的。',${JSON.stringify(persona)})`),true);
   assert.equal(ui.run(`inStayStageMismatch('建议新手妈妈选店时先看菜单。',${JSON.stringify(persona)})`),true);
   assert.equal(ui.run(`inStayStageMismatch('正在了解月子中心，我最关心餐食',{name:'选店关注型宝妈'})`),false);
+  const prompt=ui.run(`buildPrompt(${JSON.stringify(persona)},STORES.nanjiao,'xhs','',{storeId:'nanjiao',length:'xshort'})`);
+  assert.match(prompt,/删除没有信息的起跑式铺垫/);
+  assert.match(prompt,/不写未完成的确认任务清单/);
 });
 
 test('every store persona has a stage-aware structured prompt with no fictional stay assertions',()=>{
@@ -478,7 +484,7 @@ test('every store persona has a stage-aware structured prompt with no fictional 
       assert.match(persona.writingPrompt,/角色名和角色阶段都不是客户证据/);
       if(inStay){
         assert.match(persona.writingPrompt,/不得写正在了解、准备入住或预约前选店/);
-        assert.match(persona.writingPrompt,/没有证据时仍用第一人称表达当下关注或期待/);
+        assert.match(persona.writingPrompt,/没有个人体验素材时，只能写第一人称的关注、期待或待确认感受/);
         assert.match(persona.writingPrompt,/必须从“我”的当下生活写起/);
         assert.match(persona.writingPrompt,/不加推荐、种草或号召/);
       }
