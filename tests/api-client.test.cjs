@@ -15,6 +15,10 @@ const part = (text, reason = null) => JSON.stringify({
 });
 const sse = (data, newline = '\n') => 'data: ' + data + newline + newline;
 
+test('default request policy cuts supplier header stalls to 15 seconds and preserves generation windows', () => {
+  assert.deepEqual(api.requestTimeouts, { headers: 15000, first: 60000, idle: 25000, total: 180000 });
+});
+
 function expectRequest(fetchImpl, overrides = {}, rawConfig = config) {
   return api.request(rawConfig, { messages, maxTokens: 256, fetchImpl, ...overrides });
 }
