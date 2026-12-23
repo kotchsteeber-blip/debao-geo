@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>得宝 GEO 内容工坊</title>
-<link rel="preload" href="./api-client.js?v=4.7" as="script">
+<link rel="preload" href="./api-client.js?v=4.14.0" as="script">
 <style>
 *,*::before,*::after{box-sizing:border-box}
 :root{color-scheme:light;--paper:#f5f2eb;--card:#fffefa;--ink:#212d28;--muted:#56635b;--pine:#173c32;--pine-strong:#0e3027;--mint:#e5eee6;--copper:#8a5033;--sand:#f3e8da;--line:#dddcd1;--danger:#9a382a;--success:#206347;--navy:var(--pine);--navy-light:var(--pine-strong);--gold:var(--copper);--gold-light:var(--sand);--bg:var(--paper);--text:var(--ink);--text-light:var(--muted);--border:var(--line);--border-light:var(--line);--accent:var(--pine);--radius:12px;--wrap:1440px;--shadow:0 12px 32px #25372c0b}
@@ -601,8 +601,8 @@ body{font-family:var(--font-cn)}.intro h1,.modal h3,.panel-header h2,.editor-hea
 
 <div class="toast" id="toast"></div>
 
-<script src="./api-client.js?v=4.13.0"></script>
-<script src="./editorial.js?v=4.13.0"></script>
+<script src="./api-client.js?v=4.14.0"></script>
+<script src="./editorial.js?v=4.14.0"></script>
 <script src="./local-audit.js?v=4.8"></script>
 <script>
 // ===== 通用角色库（跨门店复用） =====
@@ -870,7 +870,7 @@ const GEO_FORMATS = [
   { id: 'video', platform: '短视频脚本', label: '短视频脚本', tone: '真实探店或品牌讲解', titleLen: 22, wordRange: '30-60秒',
     guidance: '依次输出片名和3–5段时间码，合计30–60秒。每段各写镜头、口播、字幕，区分已拍和待拍。结尾给出预约或核验动作。未获授权不露脸，不拍婴儿、客户资料或护理记录。无需话题标签。' },
 ];
-const APP_VERSION = 'v4.13.0';
+const APP_VERSION = 'v4.14.0';
 const DATA_VERSION = 4; // 数据结构版本，升级时增加
 
 let currentStore = 'nanjiao';
@@ -1809,7 +1809,43 @@ function tagInstruction(store) {
   const tags=store.optionalTags.slice(0,6);
   return '文末带标签：必带 '+store.mandatoryTags.join(' ')+(tags.length?'，再选 '+Math.min(2,tags.length)+(tags.length>2?'–'+Math.min(4,tags.length):'')+' 个相关标签：'+tags.join(' '):'')+'。';
 }
-function geoWritingPrompt(persona,store,style,extra,{storeId,length,scene,purpose,geoTopic,sellingPoints}) {
+const WRITING_VARIATIONS = [
+  {label:'一件小事起笔', angle:'从本次材料中最具体的一件小事开始，顺着当时的动作或观察往下写。不要概括成通用经验。'},
+  {label:'单点深入', angle:'只围绕角色最在意的一点展开，把它说清楚即可。删去无关卖点，不罗列多个主题。'},
+  {label:'细节带出感受', angle:'先呈现一处有来源的细节，再自然说明它为何与本次角色或问题有关。感受必须有体验素材支撑。'},
+  {label:'当下选择', angle:'从本次素材里真实出现的一个选择或处理写起，交代当时考虑和结果。素材没有选择过程时不要补造。'},
+  {label:'生活节奏', angle:'采用轻重有别的段落节奏，重点写一个时刻或一个动作。仅在材料提到具体时间、先后或场景时使用这些信息。'},
+  {label:'克制收束', angle:'正文以一项有依据的细节为主，结尾停在当下判断或实际感受，不追加总结、号召或重复赞美。'},
+  {label:'实际调整', angle:'若素材确实提到一次调整，围绕调整前后的真实信息展开；没有前后变化材料时，改写一个当前细节，不虚构变化。'},
+  {label:'照护衔接', angle:'从素材中有记录的交接、反馈或沟通细节展开；没有这类材料时，不强行写照护流程。'},
+  {label:'家庭日常', angle:'从确实提供的吃饭、休息、陪伴或联络细节切入，选择其中一项写透，不把多个家庭成员编进来。'},
+  {label:'真实顾虑', angle:'写出素材中明确存在的一项顾虑及其依据，不夸大风险，不替角色推断担心或安心。'},
+  {label:'轻微转折', angle:'只有材料中确实出现态度变化时才写转折；否则保持平铺直叙，用另一种信息顺序呈现。'},
+  {label:'先事实后判断', angle:'先交代有来源的事实，再给角色能作出的有限判断。不要把门店资料扩展成个人体验。'},
+  {label:'短段落节奏', angle:'段落简短但不切成碎句。减少连续的解释句，让一两处有用细节承担主要信息。'},
+  {label:'问题聚焦', angle:'围绕选题中的一个具体问题写清现有信息和适用边界，不把正文变成问答清单。'},
+  {label:'留白式结尾', angle:'正文写完一项具体信息后自然停笔，不补标准结论或“建议大家”式收尾。'},
+];
+const WRITING_VOICES = [
+  '平实直说，像把一件小事讲清楚。', '亲近自然，像和熟悉的朋友随口分享。', '安静观察，语气柔和但不煽情。',
+  '坦诚干脆，表达个人判断时不过度解释。', '细腻松弛，留一点日常语气，不堆形容词。', '轻快但克制，不靠夸张感叹或表情撑气氛。',
+  '稳当清楚，把实际情况说在前面。', '温和有分寸，情绪只在素材支持时出现。', '口语顺畅，长短句交替，不刻意制造金句。',
+  '认真但不端着，保留角色自己的说话习惯。', '简洁随和，少做解释和总结。', '稍带生活感，细节自然出现，不写成流水账。',
+  '明快自然，重点突出但不夸大。', '克制真诚，遇到不确定内容就停在证据边界。', '像在回想当天的一幕，叙事连贯，不套固定句式。',
+];
+let writingVariationCursor=(()=>{try{const raw=localStorage.getItem('geoworkshop_writing_variation');const last=Number(raw);return raw!==null&&raw!==''&&Number.isInteger(last)&&last>=0?last%WRITING_VARIATIONS.length:Math.floor(Math.random()*WRITING_VARIATIONS.length);}catch{return Math.floor(Math.random()*WRITING_VARIATIONS.length);}})();
+function reserveWritingVariations(count=1){const start=writingVariationCursor;writingVariationCursor=(writingVariationCursor+Math.max(1,Number(count)||1))%WRITING_VARIATIONS.length;try{localStorage.setItem('geoworkshop_writing_variation',String(writingVariationCursor));}catch{}return start;}
+function nextWritingVariationIndex(){return reserveWritingVariations(1);}
+function writingVariationInstruction(persona,index=0,batchIndex=null){
+  const variation=WRITING_VARIATIONS[((Number(index)||0)%WRITING_VARIATIONS.length+WRITING_VARIATIONS.length)%WRITING_VARIATIONS.length];
+  const voice=WRITING_VOICES[((Number(index)||0)%WRITING_VOICES.length+WRITING_VOICES.length)%WRITING_VOICES.length];
+  const inStay=isInStayPersona(persona);
+  return '【本篇表达变化】方向「'+variation.label+'」：'+variation.angle+' 口吻细节：'+voice+
+    (inStay?' 保持在住宝妈第一人称生活自述，不写成攻略或品牌介绍。':' 服从当前角色、场景和写作目的，不偏离本次主题。')+
+    (Number.isFinite(batchIndex)?' 本篇是本批第 '+(batchIndex+1)+' 篇，与同批其他稿件错开开篇角度和段落节奏，不复用固定标题句式。':' 每次生成轮换表达方向，避免沿用上一稿的开头、展开顺序和结尾句。')+
+    ' 变化只调整叙述角度和句子节奏，不新增事实、体验、人物对话或结论。';
+}
+function geoWritingPrompt(persona,store,style,extra,{storeId,length,scene,purpose,geoTopic,sellingPoints,variationIndex=0,batchIndex=null}) {
   const source=geoSourceUrl(storeId);
   const topic=Object.hasOwn(GEO_TOPICS,geoTopic)?GEO_TOPICS[geoTopic]:null;
   const tone={
@@ -1822,6 +1858,7 @@ function geoWritingPrompt(persona,store,style,extra,{storeId,length,scene,purpos
     '你是「'+store.fullName+'」的'+style.platform+'品牌编辑。只输出可编辑稿件。',
     topic?'【用户问题】'+topic[0]+'\n【必须覆盖】'+topic[1]:'围绕当前门店回答读者关心的问题。缺少公开资料时给出核对步骤。',
     '【角色结构化提示词】\n'+String(persona.writingPrompt||structuredPersonaPrompt(persona)).slice(0,1800),
+    writingVariationInstruction(persona,variationIndex,batchIndex),
     '【读者角度与写法】目标读者视角为「'+String(persona.name||'到店家庭').slice(0,80)+'」，表达特征为「'+String(persona.style||'自然、清楚').slice(0,160)+'」。角色名称和风格只用于表达视角，不是客户身份或真实经历。不要引用或改写角色卡中未被本次材料证实的人格小传、过往经历、探店、入住、消费、对话或他人评价。'+personaStageGuide(persona)+' 场景 '+String(scene||'自然').slice(0,60)+'。目的 '+String(purpose||'建立信任').slice(0,60)+'。按角色所处阶段自然组织表达，不补写事实。',
     '【成稿编辑检查】删去没有信息的起跑式铺垫、重复解释、空泛赞美和同义收尾。避免连续段落使用相同开头、整齐排比和机械总结。优先保留本次素材中的具体细节与作者语气，句长按意思自然变化；不为显得口语而强行加语气词、表情或生活细节。',
     source?'【公开依据】'+GEO_STORES[storeId].fact+' 门店页：'+source+'。官网快照反映核验时的表述。':'【来源边界】当前门店没有已核验的官网。不能借用其他门店的链接、位置、价格、服务或背书。用户提供且确属当前门店的可追溯公开资料方可引用。',
@@ -1841,10 +1878,11 @@ function buildPrompt(persona, store, style, extraInstruction, options = {}) {
     storeId = currentStore, length = selectedLength, scene = selectedScene, purpose = selectedPurpose,
     sellingPoints = selectedSellingPoints, competitorIds = selectedCompetitors, comparison = compareMode,
     knowledge = knowledgeMode, knowledgeIds = pickedKnowledgeIds, geoTopic = '', geoEvidence = '',
+    variationIndex = 0, batchIndex = null,
   } = options;
   const styleConfig = store.styles.find(s => s.id === style);
   if(geoTopic||geoEvidence||styleConfig.guidance)
-    return geoWritingPrompt(persona,store,styleConfig,extraInstruction,{storeId,length,scene,purpose,geoTopic,sellingPoints});
+    return geoWritingPrompt(persona,store,styleConfig,extraInstruction,{storeId,length,scene,purpose,geoTopic,sellingPoints,variationIndex,batchIndex});
   // 卖点随机选用变体表述（向后兼容：无variants则用label）
   const sellingPointNames = sellingPoints.flatMap(id => {
     const sp = store.sellingPoints.find(s => s.id === id);
@@ -1920,6 +1958,7 @@ ${pickedKw.map(k => `- 【${k.category}】${k.title}：${k.content}`).join('\n')
 【客人视角角色】${persona.name}（仅代表表达视角与当下关注点，不代表真实客户或亲历者）
 【角色结构化提示词】
 ${String(persona.writingPrompt||structuredPersonaPrompt(persona)).slice(0,1800)}
+${writingVariationInstruction(persona,variationIndex,batchIndex)}
 【语气】${persona.style}
 【场景】${scene || '自然'}
 ${writingGuideBlock(store,'scene',scene)}
@@ -2509,7 +2548,8 @@ async function generateArticle() {
   let frame = 0;
   let latestText = '';
   try {
-    const prompt = buildPrompt(persona, context.store, context.style, document.getElementById('extraInstruction').value.trim(), context);
+    const variationIndex=nextWritingVariationIndex();
+    const prompt = buildPrompt(persona, context.store, context.style, document.getElementById('extraInstruction').value.trim(), {...context,variationIndex});
     const result = await requestSizedArticle(job,context,{prompt,persona},{
       maxRepairs:context.style==='video'?1:2,
       onStatus: state => setStatus('generationStatus', statusText(state)),
@@ -2568,6 +2608,7 @@ async function generateBatch() {
   if (!job) return;
   const count = [5, 10, 15].includes(selectedBatchCount) ? selectedBatchCount : 5;
   const extra = document.getElementById('batchExtraInstruction').value.trim();
+  const variationStart=reserveWritingVariations(count);
   try {
     // Capture the plan before sending any requests so edits and store switching affect only future runs.
     const pool = [...store.personas];
@@ -2583,7 +2624,8 @@ async function generateBatch() {
         status: 'pending', text: '',
         persona,
         prompt: buildPrompt(persona, store, style, extra, {
-          ...context, scene, purpose, sellingPoints: context.sellingPoints.length ? context.sellingPoints : (plan?.sellingPoints || persona.sellingPoints || []).slice(0, 2),
+          ...context, scene, purpose, variationIndex:variationStart+index,batchIndex:index,
+          sellingPoints: context.sellingPoints.length ? context.sellingPoints : (plan?.sellingPoints || persona.sellingPoints || []).slice(0, 2),
         }),
       };
     });

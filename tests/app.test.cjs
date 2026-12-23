@@ -472,6 +472,24 @@ test('in-stay validator requires first-person living perspective and leaves othe
   assert.match(prompt,/不写未完成的确认任务清单/);
 });
 
+test('single, batch, and GEO prompts rotate distinct writing angles without weakening facts',()=>{
+  const ui=loadApp();
+  const persona=ui.run("STORES.nanjiao.personas.find(p=>p.name==='月子餐沟通型在住宝妈')");
+  const first=ui.run(`buildPrompt(${JSON.stringify(persona)},STORES.nanjiao,'xhs','',{storeId:'nanjiao',length:'xshort',variationIndex:0})`);
+  const second=ui.run(`buildPrompt(${JSON.stringify(persona)},STORES.nanjiao,'xhs','',{storeId:'nanjiao',length:'xshort',variationIndex:1})`);
+  assert.match(first,/方向「一件小事起笔」/);
+  assert.match(second,/方向「单点深入」/);
+  assert.match(first,/平实直说/);
+  assert.match(second,/亲近自然/);
+  assert.match(first,/不新增事实、体验、人物对话或结论/);
+  const geo=ui.run(`buildPrompt(${JSON.stringify(persona)},STORES.nanjiao,'xhs','',{storeId:'nanjiao',length:'xshort',geoTopic:'contract',variationIndex:2,batchIndex:1})`);
+  assert.match(geo,/方向「细节带出感受」/);
+  assert.match(geo,/本批第 2 篇/);
+  const labels=JSON.parse(ui.run('JSON.stringify(WRITING_VARIATIONS.map(item=>item.label))'));
+  assert.equal(labels.length,15);
+  assert.equal(new Set(labels).size,15,'a 15-article batch gets 15 distinct angle profiles');
+});
+
 test('every store persona has a stage-aware structured prompt with no fictional stay assertions',()=>{
   const ui=loadApp();
   for(const storeId of ['nanjiao','debao','zhiduobao']){
@@ -576,6 +594,8 @@ test('batch starts after a probe, limits concurrency to two and keeps original s
   assert.equal(count, 5);
   assert.equal(peak, 2);
   assert.ok(prompts.every(prompt => prompt.includes('得宝月子中心南郊店') && prompt.includes('自定义模板')));
+  const angles=prompts.map(prompt=>prompt.match(/【本篇表达变化】方向「([^」]+)」/)?.[1]);
+  assert.equal(new Set(angles).size,5,'each batch draft receives a different angle instruction');
   assert.equal(ui.run('selectedScene'), '新选择');
   assert.match(ui.element('generationStatus').textContent, /收到 5\/5 篇，失败 0 篇/);
   assert.match(ui.element('resultArea').textContent, /第 1 篇[\s\S]+第 5 篇/);
