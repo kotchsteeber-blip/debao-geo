@@ -392,7 +392,7 @@ test('a random role and GEO contract evidence recover from an empty complete res
   for(const call of calls){
     const [{content:prompt},{content:material}]=call.messages;
     assert.ok(prompt.includes(role));
-    assert.match(prompt,/套餐包含什么[\s\S]*只影响提问方式和语气/);
+    assert.match(prompt,/套餐包含什么[\s\S]*角色名称和风格只用于表达视角/);
     assert.match(prompt,/仅采纳符合选题、公开证据和篇幅/);
     assert.doesNotMatch(prompt,/25800|喜盈嘉立思公寓/);
     assert.equal(JSON.parse(material).evidence,evidence);
@@ -720,6 +720,28 @@ test('Zhiduobao mock original, GEO, and batch use only the active store data',as
   assert.match(ui.element('geoEvidence').value,/tid=19/);
   ui.run("currentStore='zhiduobao'; renderGeoSource()");
   assert.match(ui.element('geoEvidence').value,/门店内部资料 · 待核/);
+});
+
+test('roles shape customer perspective without leaking fictional persona histories in any generation route',()=>{
+  const ui=loadApp();
+  const checks=[
+    ['nanjiao',"STORES.nanjiao.personas.find(p=>p.name==='对比过的过来人宝妈')"],
+    ['debao',"STORES.debao.personas.find(p=>p.name==='住过月嫂制的二胎妈')"],
+    ['zhiduobao',"STORES.zhiduobao.personas.find(p=>p.name==='被别家月子中心坑过的二胎妈')"],
+  ];
+  for(const [store,personaExpr] of checks){
+    const persona=ui.run(personaExpr);
+    assert.ok(persona.bio.length>0);
+    const ordinary=ui.run(`buildPrompt(${personaExpr},STORES.${store},'zhihu','')`);
+    assert.match(ordinary,/客人视角角色/);
+    assert.match(ordinary,/不代表真实客户或亲历者/);
+    assert.match(ordinary,/角色卡中的人格小传、过往经历、探店、入住、消费、对话和他人评价均不得引用/);
+    assert.doesNotMatch(ordinary,new RegExp(persona.bio.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
+    assert.match(ordinary,/家庭决策视角/);
+    const geo=ui.run(`buildPrompt(${personaExpr},STORES.${store},'zhihu','',{geoTopic:'care'})`);
+    assert.match(geo,/角色名称和风格只用于表达视角，不是客户身份或真实经历/);
+    assert.match(geo,/不可虚构已入住、参观、消费、对话或亲身体验/);
+  }
 });
 
 test('prompt editor displays each store’s effective default and matching reference details',()=>{
