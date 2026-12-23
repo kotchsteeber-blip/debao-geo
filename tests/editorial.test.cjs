@@ -101,6 +101,15 @@ test('each editorial channel uses the saved brand instruction and isolates exter
   assert.throws(()=>editorialMessages({store:{name:'南郊'},channel:'unknown'}),/输出渠道/);
 });
 
+test('material rewrites rotate their narrative angle and keep source facts bounded',()=>{
+  const store={id:'nanjiao',name:'南郊店',template:'平实温和',forbidden:[],internalNotes:''};
+  const one=editorialMessages({store,channel:'xhs',material:'月子餐口味合适，饭量可调整。',variationIndex:0});
+  const two=editorialMessages({store,channel:'xhs',material:'月子餐口味合适，饭量可调整。',variationIndex:1});
+  assert.match(one[0].content,/【本篇写法轮换】细节起笔/);
+  assert.match(two[0].content,/【本篇写法轮换】单一问题/);
+  assert.match(one[0].content,/原素材没有的信息不得添加/);
+});
+
 test('wording planner pairs service, decision and visit roles with relevant options and respects store data',()=>{
   const store={sellingPoints:[{id:'nurse'},{id:'price'},{id:'meal'}],scenes:['决策场景','突发场景','日常场景','案例场景'],
     purposes:['建立信任','种草案例','打破认知'],lengths:['xshort','short','medium','long'].map(id=>({id}))};
