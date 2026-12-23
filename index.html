@@ -661,6 +661,15 @@ function normalizePersonaLibrary(personas) {
   }
   return kept;
 }
+function mergePersonaLibraries(defaultPersonas, savedPersonas) {
+  const merged = new Map();
+  normalizePersonaLibrary(savedPersonas).forEach(persona => merged.set(persona.name, persona));
+  // Keep the saved order and edits while filling any roles added by a newer release.
+  normalizePersonaLibrary(defaultPersonas).forEach(persona => {
+    if (!merged.has(persona.name)) merged.set(persona.name, persona);
+  });
+  return normalizePersonaLibrary([...merged.values()]);
+}
 function buildCommonPersonas(storeId) {
   const spMap={
     nanjiao:{brand:'brand',price:'price',nurse:'nurse',meal:'meal',chankang:'chankang',gankong:'gankong',guobiao:'guobiao',environment:'brand',space:'brand',quiet:'gankong'},
@@ -960,19 +969,9 @@ function loadFromStorage() {
   const savedPersonas = readSavedData('geoworkshop_personas');
   Object.keys(STORES).forEach(sid => {
     if (Array.isArray(savedPersonas[sid])) {
-      if (needsMigration) {
-        // 角色库迁移：清理地域刻板角色、统一名称并合并新版实用角色
-        const defaultPersonas = STORES[sid].personas;
-        const merged = normalizePersonaLibrary(savedPersonas[sid]);
-        const savedNames = new Set(merged.map(p => p.name));
-        // 追加默认库中新增的角色
-        defaultPersonas.forEach(p => {
-          if (!savedNames.has(p.name)) merged.push(p);
-        });
-        STORES[sid].personas = normalizePersonaLibrary(merged);
-      } else {
-        STORES[sid].personas = normalizePersonaLibrary(savedPersonas[sid]);
-      }
+      // Always reconcile saved roles with this release's defaults. This also repairs
+      // stale browser backups whose data-version marker was already current.
+      STORES[sid].personas = mergePersonaLibraries(STORES[sid].personas, savedPersonas[sid]);
     }
   });
   // 加载场景/目的
@@ -997,11 +996,11 @@ function loadFromStorage() {
 
   // 迁移完成后更新版本号
   if (needsMigration) {
-    if (Object.keys(savedPersonas).length) {
-      const merged = Object.fromEntries(Object.entries(STORES).map(([id, store]) => [id, store.personas]));
-      localStorage.setItem('geoworkshop_personas', JSON.stringify(merged));
-    }
     localStorage.setItem('geoworkshop_data_version', DATA_VERSION.toString());
+  }
+  if (Object.keys(savedPersonas).length) {
+    const merged = Object.fromEntries(Object.entries(STORES).map(([id, store]) => [id, store.personas]));
+    localStorage.setItem('geoworkshop_personas', JSON.stringify(merged));
   }
 }
 
@@ -1090,7 +1089,11 @@ function applyWritingSnapshot(config) {
   for (const sid of Object.keys(STORES)) {
     const saved = config.stores[sid];
     if (!saved || typeof saved !== 'object') continue;
-    for (const key of arrays) if (Array.isArray(saved[key])) STORES[sid][key] = saved[key];
+    for (const key of arrays) {
+      if (!Array.isArray(saved[key])) continue;
+      if (key === 'personas') STORES[sid].personas = mergePersonaLibraries(STORES[sid].personas, saved[key]);
+      else STORES[sid][key] = saved[key];
+    }
     loadWritingGuides(STORES[sid], saved);
     if (typeof saved.promptTemplate === 'string' || saved.promptTemplate === null) STORES[sid].promptTemplate = saved.promptTemplate;
   }

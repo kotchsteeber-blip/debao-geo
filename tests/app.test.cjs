@@ -762,6 +762,40 @@ test('an older backup preserves independent Zhiduobao defaults and new store edi
   assert.equal(restored.run('STORES.debao.promptTemplate'),'旧备份专属资料');
 });
 
+test('restoring a stale persona snapshot normalizes roles, restores current defaults, and keeps store separation',()=>{
+  const ui=loadApp();
+  const zhiduobaoBefore=ui.run('STORES.zhiduobao.personas.length');
+  const stale=[
+    {name:'冷战中的二胎妈',tagline:'旧角色描述',bio:'旧描述'},
+    {name:'我自己的宝妈角色',tagline:'关注自定义重点',focus:'只保留这个门店的自定义关注点'},
+  ];
+  ui.run(`applyWritingSnapshot({stores:{debao:{personas:${JSON.stringify(stale)}}}})`);
+  const debao=JSON.parse(ui.run('JSON.stringify(STORES.debao.personas)'));
+  const names=debao.map(persona=>persona.name);
+  assert.ok(names.includes('预算协商型二胎宝妈'));
+  assert.ok(names.includes('我自己的宝妈角色'));
+  assert.ok(names.includes('同口径对比型宝妈'));
+  assert.ok(!names.includes('冷战中的二胎妈'));
+  assert.equal(debao.find(persona=>persona.name==='我自己的宝妈角色').focus,'只保留这个门店的自定义关注点');
+  assert.ok(debao.length>=ui.run('normalizePersonaLibrary(buildDefaultStoreData().debao.personas).length'));
+  assert.equal(ui.run('STORES.zhiduobao.personas.length'),zhiduobaoBefore);
+  assert.equal(ui.run("STORES.zhiduobao.personas.some(p=>p.name==='我自己的宝妈角色')"),false);
+});
+
+test('current-version local persona data is still reconciled with newly shipped defaults',()=>{
+  const legacy={name:'冷战中的二胎妈',tagline:'旧角色描述',bio:'旧描述'};
+  const custom={name:'门店自定义宝妈',focus:'关注自定义事项'};
+  const ui=loadApp(undefined,{
+    geoworkshop_data_version:'4',
+    geoworkshop_personas:JSON.stringify({debao:[legacy,custom]}),
+  });
+  const names=JSON.parse(ui.storage.get('geoworkshop_personas')).debao.map(persona=>persona.name);
+  assert.ok(names.includes('预算协商型二胎宝妈'));
+  assert.ok(names.includes('门店自定义宝妈'));
+  assert.ok(names.includes('同口径对比型宝妈'));
+  assert.ok(!names.includes('冷战中的二胎妈'));
+});
+
 test('Zhiduobao mock original, GEO, and batch use only the active store data',async()=>{
   const sent=[];
   const result='# 到店先核对\n\n'+'请向门店询问书面的照护安排和费用'.repeat(30)+'。\n\n#智多宝月子中心';
