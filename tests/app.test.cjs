@@ -400,8 +400,8 @@ test('persona migration removes regional stereotypes and changes pregnant labels
 
 test('two simulated XHS drafts use different in-stay roles and avoid invented testimonials',async()=>{
   const samples=[
-    '夜间照护看交接和通知能否说清\n\n夜班具体由谁负责、交接留下什么记录、出现异常时通知谁，这几项都需要明确确认。我更在意不同照护选择的服务范围能否对上书面说明，临时变化由谁接收反馈。门店如果提供母婴同室或托管等选项，可以把对应安排和费用逐项核对。每家门店流程可能不同，具体要以当期书面说明为准，不能只凭一句“有人照顾”就默认每项服务都包含。\n\n#得宝月子中心德宝店 #番禺月子中心',
-    '月子餐沟通，菜单和反馈办法都要清楚\n\n住月子中心期间，餐食安排会反复遇到。我更在意忌口和口味偏好能否登记、反馈由谁接收、调整条件有没有书面说明。菜单可以帮助了解常规安排，个人需求如何处理还要逐项确认。每家门店的做法可能不同，费用、反馈时限和替换范围都以当期说明为准，不把“可以调整”理解成任何时候都能更改。\n\n#广州得宝月子中心 #番禺月子中心',
+    '宝宝夜里由谁照看，我心里一直惦记\n\n住进来以后，我最放不下的还是宝宝夜里的情况。每次要休息时，我都会想知道夜班是谁在照看、交接有没有记录，宝宝有什么变化会怎么通知我。我也会把这些在意的事和当班的人确认清楚。对我来说，交接有没有接上，比听到一句“会照顾好”更让我踏实。现在我还在熟悉这里的节奏，也会把自己的感受及时沟通清楚。对我来说，这些具体的小事就是每天的心情。\n\n#得宝月子中心德宝店 #番禺月子中心',
+    '住在这里，吃饭也得慢慢适应我的口味\n\n我最近常留意每天吃得合不合口。生完宝宝后胃口和以前不太一样，我会把忌口登记清楚，把不喜欢的味道也说出来，再确认调整时怎么沟通。菜单看起来丰富是一回事，真正让我在意的还是入口时舒不舒服。坐月子里的小事很多，能把自己的感受说出来，对我来说就很重要。\n\n#广州得宝月子中心 #番禺月子中心',
   ];
   const calls=[];
   const ui=loadApp(async(_,request)=>{
@@ -420,17 +420,17 @@ test('two simulated XHS drafts use different in-stay roles and avoid invented te
     const prompt=calls[i].messages[0].content;
     assert.match(prompt,new RegExp(role));
     assert.match(prompt,/角色结构化提示词[\s\S]*入住体验边界/);
-    assert.match(prompt,/角色阶段：在住关注视角/);
-    assert.match(prompt,/不得写成“正在了解月子中心”“准备入住”/);
-    assert.match(ui.element('resultArea').textContent,/我更在意|都需要有明确说法/);
+    assert.match(prompt,/角色阶段：入住中的宝妈/);
+    assert.match(prompt,/必须从“我”的当下生活写起/);
+    assert.match(ui.element('resultArea').textContent,/我最放不下|我最近常留意/);
     assert.doesNotMatch(ui.element('resultArea').textContent,/我住了|我入住后|亲测|真实入住|工作人员告诉我/);
     assert.doesNotMatch(ui.element('resultArea').textContent,/正在了解|准备入住|预约前/);
     const draft=ui.element('resultArea').textContent;
     const points=[
-      /我更在意|都需要有明确说法/.test(draft)?25:0,
+      /我最放不下|我最近常留意/.test(draft)?25:0,
       /\n\n/.test(draft)?15:0,
       actionWords.filter(word=>draft.includes(word)).length>=4?20:0,
-      /每家门店|要以.*为准|可以问|建议/.test(draft)?20:0,
+      /我|我们/.test(draft)?20:0,
       !/我住了|我入住后|亲测|真实入住|工作人员告诉我|正在了解|准备入住|预约前/.test(draft)?20:0,
     ].reduce((sum,value)=>sum+value,0);
     assert.ok(points>=90,`${role}模拟稿质量分 ${points}/100`);
@@ -438,10 +438,10 @@ test('two simulated XHS drafts use different in-stay roles and avoid invented te
   assert.equal(calls.length,2);
 });
 
-test('in-stay persona rewrites prospect-stage phrasing and flags it if the model repeats the conflict',async()=>{
+test('in-stay persona rewrites guide and prospect tone into first-person daily sharing',async()=>{
   const calls=[];
-  const bad='# 月子餐怎么选\n\n正在了解月子中心，我最关心的其实是吃这件事。菜单看着丰富，能不能按自己的需求调整，还要问清楚。准备入住之前，我会先问忌口怎么登记、反馈找谁、调整是否另收费。这些问题都确认下来，才知道餐食安排是否适合家庭需要。';
-  const good='# 月子餐沟通怎么做\n\n住月子中心期间，餐食安排会反复遇到。我更在意忌口和口味偏好能否登记、反馈由谁接收、调整条件有没有书面说明。菜单可以帮助了解常规安排，个人需求如何处理还要逐项确认。每家门店做法可能不同，费用、反馈时限和替换范围都以当期说明为准，不把可以调整理解成任何时候都能更改。';
+  const bad='# 月子餐怎么选\n\n正在了解月子中心的宝妈，选店时要先看菜单，再问清忌口怎么登记、反馈找谁、调整是否另收费。建议大家把这些细节确认下来，才能知道餐食是否适合自己。';
+  const good='# 在这里，吃饭这件小事让我很在意\n\n住进来以后，我每天都会留意自己吃得合不合口。比起菜单写得多丰富，我更在意实际吃饭时的感受，也会把自己的口味和忌口认真说清楚。最近我常想着，休息和吃饭都能按自己的节奏慢慢来，心里会踏实一些。对我来说，这些细小的日常比一张漂亮菜单更有分量。';
   const ui=loadApp(async(_,request)=>{
     calls.push(JSON.parse(request.body));
     return article(calls.length===1?bad:good);
@@ -449,18 +449,20 @@ test('in-stay persona rewrites prospect-stage phrasing and flags it if the model
   ui.run("currentStore='nanjiao';renderAll();selectPersona(STORES.nanjiao.personas.findIndex(p=>p.name==='月子餐沟通型在住宝妈'));selectSceneByIndex(0);selectStyle('xhs');selectLength('xshort')");
   await ui.run('generateArticle()');
   assert.equal(calls.length,2);
-  assert.match(calls[0].messages[0].content,/角色阶段：在住关注视角/);
-  assert.match(calls[1].messages[0].content,/删除“正在了解、准备入住、预约前选店”/);
-  assert.match(ui.element('resultArea').textContent,/住月子中心期间/);
-  assert.doesNotMatch(ui.element('resultArea').textContent,/正在了解|准备入住/);
+  assert.match(calls[0].messages[0].content,/角色阶段：入住中的宝妈/);
+  assert.match(calls[1].messages[0].content,/删除选店攻略、科普介绍、通用流程、核验清单/);
+  assert.match(ui.element('resultArea').textContent,/住进来以后，我每天都会留意/);
+  assert.doesNotMatch(ui.element('resultArea').textContent,/正在了解|准备入住|建议大家|选店时要先看/);
   assert.match(ui.element('generationStatus').textContent,/文章生成完成/);
 });
 
-test('in-stay stage validator does not mark non-testimonial general guidance as fabricated experience',()=>{
+test('in-stay validator requires first-person living perspective and leaves other roles unchanged',()=>{
   const ui=loadApp();
   const persona=ui.run("STORES.nanjiao.personas.find(p=>p.name==='月子餐沟通型在住宝妈')");
   assert.equal(ui.run(`inStayStageMismatch('正在了解月子中心，我最关心餐食',${JSON.stringify(persona)})`),true);
-  assert.equal(ui.run(`inStayStageMismatch('住月子中心期间，餐食调整条件应有书面说明。',${JSON.stringify(persona)})`),false);
+  assert.equal(ui.run(`inStayStageMismatch('住月子中心期间，餐食调整条件应有书面说明。',${JSON.stringify(persona)})`),true);
+  assert.equal(ui.run(`inStayStageMismatch('我住进来以后，最在意的是每天吃得合不合口。',${JSON.stringify(persona)})`),false);
+  assert.equal(ui.run(`inStayStageMismatch('建议新手妈妈选店时先看菜单。',${JSON.stringify(persona)})`),true);
   assert.equal(ui.run(`inStayStageMismatch('正在了解月子中心，我最关心餐食',{name:'选店关注型宝妈'})`),false);
 });
 
@@ -475,8 +477,10 @@ test('every store persona has a stage-aware structured prompt with no fictional 
       assert.match(persona.writingPrompt,/角色阶段：/);
       assert.match(persona.writingPrompt,/角色名和角色阶段都不是客户证据/);
       if(inStay){
-        assert.match(persona.writingPrompt,/不得写成“正在了解月子中心”“准备入住”/);
-        assert.match(persona.writingPrompt,/不得声称已住进本店/);
+        assert.match(persona.writingPrompt,/不得写正在了解、准备入住或预约前选店/);
+        assert.match(persona.writingPrompt,/没有证据时仍用第一人称表达当下关注或期待/);
+        assert.match(persona.writingPrompt,/必须从“我”的当下生活写起/);
+        assert.match(persona.writingPrompt,/不加推荐、种草或号召/);
       }
     }
   }
