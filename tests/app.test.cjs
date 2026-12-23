@@ -250,7 +250,7 @@ test('older custom roles survive migration without duplicating built-in roles', 
   const ui = loadApp(undefined, { geoworkshop_personas: JSON.stringify({ nanjiao: [custom] }) });
   const roles = JSON.parse(ui.storage.get('geoworkshop_personas')).nanjiao;
   assert.equal(roles[0].name,custom.name);
-  assert.ok(roles[0].writingPrompt.includes('入住体验边界'));
+  assert.ok(roles[0].writingPrompt.includes('入住体验边界与角色阶段'));
   assert.equal(roles.length,ui.run('normalizePersonaLibrary(buildDefaultStoreData().nanjiao.personas).length')+1);
   const reopened = loadApp(undefined, Object.fromEntries(ui.storage));
   assert.equal(reopened.run('STORES.nanjiao.personas.length'), roles.length);
@@ -400,8 +400,8 @@ test('persona migration removes regional stereotypes and changes pregnant labels
 
 test('two simulated XHS drafts use different in-stay roles and avoid invented testimonials',async()=>{
   const samples=[
-    '夜里谁负责照护，先把交接和通知问清\n\n我现在最关心的不是一句“有人照顾”，而是夜里具体由谁负责。预约前可以问，夜班岗位怎么安排、宝宝情况如何记录、什么时候会通知家长。到店时看一下空白交接表，再把母婴同室或托管的选择、服务范围和费用写进确认单。每家门店流程可能不同，临时调整找谁沟通也问到，后面比较起来更有依据。\n\n#得宝月子中心德宝店 #番禺月子中心',
-    '月子餐合不合口，菜单和调整办法要一起问\n\n选月子餐时，我会先看当期菜单，再问忌口和口味能不能登记、由谁接收、什么时候能调整。比如不吃某类食材，最好把替换范围与是否另收费一起确认。菜单只是参考，实际能否按个人情况调整，要以门店当期书面说明为准。把这些问题记下来，咨询时可以逐项核对，不必先假设餐食一定适合自己。\n\n#广州得宝月子中心 #番禺月子中心',
+    '夜间照护看交接和通知能否说清\n\n夜班具体由谁负责、交接留下什么记录、出现异常时通知谁，这几项都需要明确确认。我更在意不同照护选择的服务范围能否对上书面说明，临时变化由谁接收反馈。门店如果提供母婴同室或托管等选项，可以把对应安排和费用逐项核对。每家门店流程可能不同，具体要以当期书面说明为准，不能只凭一句“有人照顾”就默认每项服务都包含。\n\n#得宝月子中心德宝店 #番禺月子中心',
+    '月子餐沟通，菜单和反馈办法都要清楚\n\n住月子中心期间，餐食安排会反复遇到。我更在意忌口和口味偏好能否登记、反馈由谁接收、调整条件有没有书面说明。菜单可以帮助了解常规安排，个人需求如何处理还要逐项确认。每家门店的做法可能不同，费用、反馈时限和替换范围都以当期说明为准，不把“可以调整”理解成任何时候都能更改。\n\n#广州得宝月子中心 #番禺月子中心',
   ];
   const calls=[];
   const ui=loadApp(async(_,request)=>{
@@ -420,20 +420,66 @@ test('two simulated XHS drafts use different in-stay roles and avoid invented te
     const prompt=calls[i].messages[0].content;
     assert.match(prompt,new RegExp(role));
     assert.match(prompt,/角色结构化提示词[\s\S]*入住体验边界/);
-    assert.match(prompt,/没有真人素材时，写成正在了解、准备入住或拟核对的口吻/);
-    assert.match(ui.element('resultArea').textContent,/我现在最关心|我会先看/);
+    assert.match(prompt,/角色阶段：在住关注视角/);
+    assert.match(prompt,/不得写成“正在了解月子中心”“准备入住”/);
+    assert.match(ui.element('resultArea').textContent,/我更在意|都需要有明确说法/);
     assert.doesNotMatch(ui.element('resultArea').textContent,/我住了|我入住后|亲测|真实入住|工作人员告诉我/);
+    assert.doesNotMatch(ui.element('resultArea').textContent,/正在了解|准备入住|预约前/);
     const draft=ui.element('resultArea').textContent;
     const points=[
-      /我现在最关心|我会先看/.test(draft)?25:0,
+      /我更在意|都需要有明确说法/.test(draft)?25:0,
       /\n\n/.test(draft)?15:0,
       actionWords.filter(word=>draft.includes(word)).length>=4?20:0,
       /每家门店|要以.*为准|可以问|建议/.test(draft)?20:0,
-      !/我住了|我入住后|亲测|真实入住|工作人员告诉我/.test(draft)?20:0,
+      !/我住了|我入住后|亲测|真实入住|工作人员告诉我|正在了解|准备入住|预约前/.test(draft)?20:0,
     ].reduce((sum,value)=>sum+value,0);
     assert.ok(points>=90,`${role}模拟稿质量分 ${points}/100`);
   }
   assert.equal(calls.length,2);
+});
+
+test('in-stay persona rewrites prospect-stage phrasing and flags it if the model repeats the conflict',async()=>{
+  const calls=[];
+  const bad='# 月子餐怎么选\n\n正在了解月子中心，我最关心的其实是吃这件事。菜单看着丰富，能不能按自己的需求调整，还要问清楚。准备入住之前，我会先问忌口怎么登记、反馈找谁、调整是否另收费。这些问题都确认下来，才知道餐食安排是否适合家庭需要。';
+  const good='# 月子餐沟通怎么做\n\n住月子中心期间，餐食安排会反复遇到。我更在意忌口和口味偏好能否登记、反馈由谁接收、调整条件有没有书面说明。菜单可以帮助了解常规安排，个人需求如何处理还要逐项确认。每家门店做法可能不同，费用、反馈时限和替换范围都以当期说明为准，不把可以调整理解成任何时候都能更改。';
+  const ui=loadApp(async(_,request)=>{
+    calls.push(JSON.parse(request.body));
+    return article(calls.length===1?bad:good);
+  });
+  ui.run("currentStore='nanjiao';renderAll();selectPersona(STORES.nanjiao.personas.findIndex(p=>p.name==='月子餐沟通型在住宝妈'));selectSceneByIndex(0);selectStyle('xhs');selectLength('xshort')");
+  await ui.run('generateArticle()');
+  assert.equal(calls.length,2);
+  assert.match(calls[0].messages[0].content,/角色阶段：在住关注视角/);
+  assert.match(calls[1].messages[0].content,/删除“正在了解、准备入住、预约前选店”/);
+  assert.match(ui.element('resultArea').textContent,/住月子中心期间/);
+  assert.doesNotMatch(ui.element('resultArea').textContent,/正在了解|准备入住/);
+  assert.match(ui.element('generationStatus').textContent,/文章生成完成/);
+});
+
+test('in-stay stage validator does not mark non-testimonial general guidance as fabricated experience',()=>{
+  const ui=loadApp();
+  const persona=ui.run("STORES.nanjiao.personas.find(p=>p.name==='月子餐沟通型在住宝妈')");
+  assert.equal(ui.run(`inStayStageMismatch('正在了解月子中心，我最关心餐食',${JSON.stringify(persona)})`),true);
+  assert.equal(ui.run(`inStayStageMismatch('住月子中心期间，餐食调整条件应有书面说明。',${JSON.stringify(persona)})`),false);
+  assert.equal(ui.run(`inStayStageMismatch('正在了解月子中心，我最关心餐食',{name:'选店关注型宝妈'})`),false);
+});
+
+test('every store persona has a stage-aware structured prompt with no fictional stay assertions',()=>{
+  const ui=loadApp();
+  for(const storeId of ['nanjiao','debao','zhiduobao']){
+    const personas=JSON.parse(ui.run(`JSON.stringify(STORES.${storeId}.personas)`));
+    assert.ok(personas.length>=15,`${storeId} retains a substantive persona library`);
+    for(const persona of personas){
+      const inStay=/在住宝妈/.test(persona.name)||(persona.category||[]).includes('入住关注');
+      assert.equal(persona.stage,inStay?'in_stay':'considering',`${storeId}: ${persona.name}`);
+      assert.match(persona.writingPrompt,/角色阶段：/);
+      assert.match(persona.writingPrompt,/角色名和角色阶段都不是客户证据/);
+      if(inStay){
+        assert.match(persona.writingPrompt,/不得写成“正在了解月子中心”“准备入住”/);
+        assert.match(persona.writingPrompt,/不得声称已住进本店/);
+      }
+    }
+  }
 });
 
 test('a random role and GEO contract evidence recover from an empty complete response',async()=>{
@@ -841,11 +887,11 @@ test('every role injects its structured writing guide without leaking fictional 
     assert.match(ordinary,/角色卡中的虚构履历、探店、入住、消费、对话和他人评价不得当作文章事实/);
     assert.doesNotMatch(ordinary,/一胎住过|试吃过|陪朋友探店|宝宝因此更安心/);
     assert.match(ordinary,/家庭决策视角/);
-    assert.match(ordinary,/角色结构化提示词[\s\S]*入住体验边界/);
+    assert.match(ordinary,/角色结构化提示词[\s\S]*入住体验边界与角色阶段/);
     const geo=ui.run(`buildPrompt(${personaExpr},STORES.${store},'zhihu','',{geoTopic:'care'})`);
     assert.match(geo,/角色名称和风格只用于表达视角，不是客户身份或真实经历/);
-    assert.match(geo,/仅当本次材料明确包含可核验的本人真实记录时/);
-    assert.match(geo,/角色结构化提示词[\s\S]*入住体验边界/);
+    assert.match(geo,/角色阶段：/);
+    assert.match(geo,/角色结构化提示词[\s\S]*入住体验边界与角色阶段/);
   }
 });
 
