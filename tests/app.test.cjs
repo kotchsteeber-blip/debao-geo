@@ -249,8 +249,9 @@ test('older custom roles survive migration without duplicating built-in roles', 
   const custom = { name: '手动添加', tagline: '已保存角色' };
   const ui = loadApp(undefined, { geoworkshop_personas: JSON.stringify({ nanjiao: [custom] }) });
   const roles = JSON.parse(ui.storage.get('geoworkshop_personas')).nanjiao;
-  assert.deepEqual(roles[0], custom);
-  assert.equal(roles.length, ui.run('buildDefaultStoreData().nanjiao.personas.length') + 1);
+  assert.equal(roles[0].name,custom.name);
+  assert.ok(roles[0].writingPrompt.includes('入住体验边界'));
+  assert.equal(roles.length,ui.run('normalizePersonaLibrary(buildDefaultStoreData().nanjiao.personas).length')+1);
   const reopened = loadApp(undefined, Object.fromEntries(ui.storage));
   assert.equal(reopened.run('STORES.nanjiao.personas.length'), roles.length);
 });
@@ -377,6 +378,62 @@ test('an empty result no longer reports success, and settings test gives a diagn
   await ui.run('testApiConnection()');
   assert.match(ui.element('apiTestStatus').textContent, /连接未通过/);
   assert.equal(ui.element('apiTestBtn').disabled, false);
+});
+
+test('persona migration removes regional stereotypes and changes pregnant labels to mom labels',()=>{
+  const legacy=[
+    {name:'潮汕来的宝妈',tagline:'保留籍贯角色',category:['地域']},
+    {name:'攻略型孕妈',tagline:'收藏200篇并做了3个表',category:['口吻类型']},
+    {name:'番禺土著',tagline:'关心本地出行',category:['本地生活']},
+    {name:'广东吃货宝妈',tagline:'关注菜单和忌口',category:['生活方式']},
+  ];
+  const ui=loadApp(undefined,{geoworkshop_personas:JSON.stringify({nanjiao:legacy})});
+  const personas=JSON.parse(ui.storage.get('geoworkshop_personas')).nanjiao;
+  const names=personas.map(p=>p.name);
+  assert.ok(!names.includes('潮汕来的宝妈'));
+  assert.ok(names.includes('攻略型宝妈'));
+  assert.ok(names.includes('番禺土著'));
+  assert.ok(names.includes('广东吃货宝妈'));
+  assert.ok(personas.every(p=>p.writingPrompt&&p.bio===''));
+  assert.equal(personas.find(p=>p.name==='攻略型宝妈').focus,'按同一口径对照房型、照护、费用和合同，区分事实与待询问题。');
+});
+
+test('two simulated XHS drafts use different in-stay roles and avoid invented testimonials',async()=>{
+  const samples=[
+    '夜里谁负责照护，先把交接和通知问清\n\n我现在最关心的不是一句“有人照顾”，而是夜里具体由谁负责。预约前可以问，夜班岗位怎么安排、宝宝情况如何记录、什么时候会通知家长。到店时看一下空白交接表，再把母婴同室或托管的选择、服务范围和费用写进确认单。每家门店流程可能不同，临时调整找谁沟通也问到，后面比较起来更有依据。\n\n#得宝月子中心德宝店 #番禺月子中心',
+    '月子餐合不合口，菜单和调整办法要一起问\n\n选月子餐时，我会先看当期菜单，再问忌口和口味能不能登记、由谁接收、什么时候能调整。比如不吃某类食材，最好把替换范围与是否另收费一起确认。菜单只是参考，实际能否按个人情况调整，要以门店当期书面说明为准。把这些问题记下来，咨询时可以逐项核对，不必先假设餐食一定适合自己。\n\n#广州得宝月子中心 #番禺月子中心',
+  ];
+  const calls=[];
+  const ui=loadApp(async(_,request)=>{
+    const body=JSON.parse(request.body);calls.push(body);
+    return article(samples[calls.length-1]);
+  });
+  const cases=[
+    ['debao','夜间照护关注型在住宝妈','care',['夜班','交接','记录','通知','确认']],
+    ['nanjiao','月子餐沟通型在住宝妈','food',['菜单','忌口','登记','调整','确认']],
+  ];
+  for(let i=0;i<cases.length;i++){
+    const [store,role,topic,actionWords]=cases[i];
+    ui.run(`currentStore='${store}';renderAll();selectPersona(STORES.${store}.personas.findIndex(p=>p.name==='${role}'));selectStyle('xhs');selectLength('xshort')`);
+    ui.element('geoTopic').value=topic;ui.run('renderGeoSource()');
+    await ui.run('generateArticle()');
+    const prompt=calls[i].messages[0].content;
+    assert.match(prompt,new RegExp(role));
+    assert.match(prompt,/角色结构化提示词[\s\S]*入住体验边界/);
+    assert.match(prompt,/没有真人素材时，写成正在了解、准备入住或拟核对的口吻/);
+    assert.match(ui.element('resultArea').textContent,/我现在最关心|我会先看/);
+    assert.doesNotMatch(ui.element('resultArea').textContent,/我住了|我入住后|亲测|真实入住|工作人员告诉我/);
+    const draft=ui.element('resultArea').textContent;
+    const points=[
+      /我现在最关心|我会先看/.test(draft)?25:0,
+      /\n\n/.test(draft)?15:0,
+      actionWords.filter(word=>draft.includes(word)).length>=4?20:0,
+      /每家门店|要以.*为准|可以问|建议/.test(draft)?20:0,
+      !/我住了|我入住后|亲测|真实入住|工作人员告诉我/.test(draft)?20:0,
+    ].reduce((sum,value)=>sum+value,0);
+    assert.ok(points>=90,`${role}模拟稿质量分 ${points}/100`);
+  }
+  assert.equal(calls.length,2);
 });
 
 test('a random role and GEO contract evidence recover from an empty complete response',async()=>{
@@ -668,20 +725,23 @@ test('local draft restores articles and statuses without credentials or prompts'
 });
 
 
-test('Zhiduobao defaults preserve its seven selling points, 34 roles and store-only tags',()=>{
+test('Zhiduobao defaults preserve store data and provide structured, non-fictional roles',()=>{
   const ui=loadApp();
   const store=JSON.parse(ui.run('JSON.stringify(STORES.zhiduobao)'));
   assert.deepEqual(store.sellingPoints.map(({id,limit,variants})=>[id,limit,variants.length]),[
     ['zhineng',99,6],['huanjing',99,6],['hushi',99,6],['chankang',99,5],
     ['yueshi',99,6],['rongyu',3,6],['dili',99,5],
   ]);
-  assert.equal(store.personas.length,34);
-  assert.equal(store.personas[0].name,'冷战中的二胎妈');
-  assert.equal(store.personas.at(-1).name,'陪闺蜜探店的旁观者');
+  assert.equal(store.personas.length,24);
+  assert.equal(store.personas[0].name,'智能房控核对型宝妈');
+  assert.equal(store.personas.at(-1).name,'同口径对比型宝妈');
   for(const p of store.personas){
-    assert.ok(p.bio&&p.tagline&&p.style);
+    assert.ok(p.tagline&&p.style&&p.focus&&p.writingPrompt);
     assert.ok(p.sellingPoints.every(id=>store.sellingPoints.some(s=>s.id===id)));
+    assert.doesNotMatch(p.name,/孕妈|孕妇|来的|远嫁/);
+    assert.doesNotMatch((p.category||[]).join(' '),/地域|省内|省外|新广州人/);
   }
+  assert.ok(store.personas.filter(p=>/在住宝妈|入住细节/.test(p.name)).length>=6);
   assert.deepEqual(store.locationVariants,['番禺亚运城','毗邻亚运城','港资集团大健康产业园内','番禺石楼','番禺本地','广州番禺']);
   assert.deepEqual(store.mandatoryTags,['#智多宝月子中心','#番禺月子中心','#广州月子中心','#番禺性价比高的月子中心','#月嫂vs月中心','#番禺本地人坐月子推荐']);
   assert.deepEqual(store.optionalTags,['#广州月子会所','#月子中心','#坐月子']);
@@ -694,7 +754,7 @@ test('Zhiduobao defaults preserve its seven selling points, 34 roles and store-o
 test('an older backup preserves independent Zhiduobao defaults and new store edits round trip',()=>{
   const ui=loadApp();
   ui.run("applyWritingSnapshot({stores:{debao:{promptTemplate:'旧备份专属资料'}}})");
-  assert.equal(ui.run('STORES.zhiduobao.personas.length'),34);
+  assert.equal(ui.run('STORES.zhiduobao.personas.length'),24);
   assert.equal(ui.run('STORES.zhiduobao.promptTemplate'),null);
   ui.run("STORES.zhiduobao.promptTemplate='智多宝专属风格'; saveToStorage()");
   const restored=loadApp(null,Object.fromEntries(ui.storage));
@@ -731,25 +791,27 @@ test('Zhiduobao mock original, GEO, and batch use only the active store data',as
   assert.match(ui.element('geoEvidence').value,/门店内部资料 · 待核/);
 });
 
-test('roles shape customer perspective without leaking fictional persona histories in any generation route',()=>{
+test('every role injects its structured writing guide without leaking fictional histories',()=>{
   const ui=loadApp();
   const checks=[
-    ['nanjiao',"STORES.nanjiao.personas.find(p=>p.name==='对比过的过来人宝妈')"],
-    ['debao',"STORES.debao.personas.find(p=>p.name==='住过月嫂制的二胎妈')"],
-    ['zhiduobao',"STORES.zhiduobao.personas.find(p=>p.name==='被别家月子中心坑过的二胎妈')"],
+    ['nanjiao',"STORES.nanjiao.personas.find(p=>p.name==='攻略型宝妈')"],
+    ['debao',"STORES.debao.personas.find(p=>p.name==='照护模式比较型二胎宝妈')"],
+    ['zhiduobao',"STORES.zhiduobao.personas.find(p=>p.name==='套餐边界关注型二胎宝妈')"],
   ];
   for(const [store,personaExpr] of checks){
     const persona=ui.run(personaExpr);
-    assert.ok(persona.bio.length>0);
+    assert.ok(persona.writingPrompt.includes('叙述结构'));
     const ordinary=ui.run(`buildPrompt(${personaExpr},STORES.${store},'zhihu','')`);
     assert.match(ordinary,/客人视角角色/);
     assert.match(ordinary,/不代表真实客户或亲历者/);
-    assert.match(ordinary,/角色卡中的人格小传、过往经历、探店、入住、消费、对话和他人评价均不得引用/);
-    assert.doesNotMatch(ordinary,new RegExp(persona.bio.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
+    assert.match(ordinary,/角色卡中的虚构履历、探店、入住、消费、对话和他人评价不得当作文章事实/);
+    assert.doesNotMatch(ordinary,/一胎住过|试吃过|陪朋友探店|宝宝因此更安心/);
     assert.match(ordinary,/家庭决策视角/);
+    assert.match(ordinary,/角色结构化提示词[\s\S]*入住体验边界/);
     const geo=ui.run(`buildPrompt(${personaExpr},STORES.${store},'zhihu','',{geoTopic:'care'})`);
     assert.match(geo,/角色名称和风格只用于表达视角，不是客户身份或真实经历/);
-    assert.match(geo,/不可虚构已入住、参观、消费、对话或亲身体验/);
+    assert.match(geo,/仅当本次材料明确包含可核验的本人真实记录时/);
+    assert.match(geo,/角色结构化提示词[\s\S]*入住体验边界/);
   }
 });
 
