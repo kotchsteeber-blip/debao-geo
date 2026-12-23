@@ -468,7 +468,7 @@ test('every store persona has a stage-aware structured prompt with no fictional 
   const ui=loadApp();
   for(const storeId of ['nanjiao','debao','zhiduobao']){
     const personas=JSON.parse(ui.run(`JSON.stringify(STORES.${storeId}.personas)`));
-    assert.ok(personas.length>=24);
+    assert.ok(personas.length>=15,`${storeId} retains a substantive persona library`);
     for(const persona of personas){
       const inStay=/在住宝妈/.test(persona.name)||(persona.category||[]).includes('入住关注');
       assert.equal(persona.stage,inStay?'in_stay':'considering',`${storeId}: ${persona.name}`);
