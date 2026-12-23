@@ -16,7 +16,7 @@
     interrupted: '数据流在收到完成标记前中断。已接收的内容可能不完整。',
     filtered: '服务商拦截了正文。请检查其内容政策，并修改输入后重试。',
     rejected: '模型服务在响应过程中返回错误。请查看服务商控制台。',
-    headers: '等待接口响应超时。请检查网络、接口地址和服务商状态。',
+    headers: '15 秒内未收到接口响应。请检查网络、接口地址和服务商状态，再手动重试。',
     first: '接口已响应，但迟迟没有返回正文。可试用快速模型，或切换响应模式。',
     idle: '正文接收中断太久。请检查网关缓冲或模型服务状态。',
     total: '已达到单次请求总时限。可缩短篇幅或使用较快的模型。',
@@ -36,6 +36,10 @@
       if (status) this.status = status;
     }
   }
+
+  // Fail promptly when a supplier never returns response headers, while keeping
+  // longer first-token and streaming windows for healthy, slower models.
+  const requestTimeouts = Object.freeze({ headers: 15000, first: 60000, idle: 25000, total: 180000 });
 
   function normalizeEndpoint(value) {
     let endpoint;
@@ -244,7 +248,7 @@
 
   async function request(rawConfig, { messages: prompt, maxTokens, signal, onStatus, onChunk, timeouts, detectCompatibility = false, fetchImpl = fetch } = {}) {
     const config = validateConfig(rawConfig);
-    const limits = { headers: 45000, first: 60000, idle: 25000, total: 180000, ...timeouts };
+    const limits = { ...requestTimeouts, ...timeouts };
     const control = new AbortController();
     const started = Date.now();
     let headersMs = null;
@@ -380,7 +384,7 @@
     }
   }
 
-  const api = { ApiError, normalizeEndpoint, validateConfig, modelListEndpoint, listModels, modelOptions, request };
+  const api = { ApiError, normalizeEndpoint, validateConfig, modelListEndpoint, listModels, modelOptions, request, requestTimeouts };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DebaoApi = api;
 })(globalThis);
