@@ -69,6 +69,15 @@ const article = (text, finish_reason='stop') => Response.json({ choices: [{ mess
 const complete = (text='参考正文', size=540) => '标题\n'+text+'。'+'核对门店公示服务清单再预约。'.repeat(100).replace(/[。]/g,'').slice(0,size);
 const exactDraft=(size,title='到店核对清单')=>'# '+title+'\n\n'+'先向门店核对公开服务清单再预约'.repeat(120).slice(0,size)+'。\n\n#得宝月子中心\n\n## 资料来源\nhttps://example.test/visit\n此说明单独列在来源中';
 
+test('customer-facing cleanup removes internal source tails while preserving the article body',()=>{
+  const ui=loadApp(async()=>article(''));
+  const input='第一次参观时，可先问清开放区域和预约方式。\n\n## 资料来源与待核\n门店提供的内部配置与团队说明（门店自述）；位置线索番禺石楼，发布前核对。';
+  const output=ui.run('customerFacingDraft('+JSON.stringify(input)+')');
+  assert.equal(output,'第一次参观时，可先问清开放区域和预约方式。');
+  const inline='看店时核对照护安排。\n位置线索：番禺石楼（发布前核对）。';
+  assert.equal(ui.run('customerFacingDraft('+JSON.stringify(inline)+')'),'看店时核对照护安排。');
+});
+
 test('provider picker uses saved key on the same address only, safely renders IDs and persists model options', async () => {
   const requests = [];
   const ui = loadApp(async (url, req) => {
