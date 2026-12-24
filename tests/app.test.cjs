@@ -421,7 +421,7 @@ test('two simulated XHS drafts use different in-stay roles and avoid invented te
     assert.match(prompt,new RegExp(role));
     assert.match(prompt,/角色结构化提示词[\s\S]*入住体验边界/);
     assert.match(prompt,/本人真实入住素材/);
-    assert.match(prompt,/客观编辑口吻/);
+    assert.match(prompt,/情境合成稿/);
     assert.match(ui.element('resultArea').textContent,/我最放不下|我最近常留意/);
     assert.doesNotMatch(ui.element('resultArea').textContent,/我住了|我入住后|亲测|真实入住|工作人员告诉我/);
     assert.doesNotMatch(ui.element('resultArea').textContent,/正在了解|准备入住|预约前/);
@@ -470,25 +470,26 @@ test('in-stay validator requires first-person living perspective and leaves othe
   assert.equal(ui.run(`inStayStageMismatch('正在了解月子中心，我最关心餐食',{name:'选店关注型宝妈'})`),false);
   const prompt=ui.run(`buildPrompt(${JSON.stringify(persona)},STORES.nanjiao,'xhs','',{storeId:'nanjiao',length:'xshort'})`);
   assert.match(prompt,/删除没有信息的起跑式铺垫/);
-  assert.match(prompt,/不写未完成的确认任务清单/);
+  assert.match(prompt,/非真实住客经历，不可作为真实评价发布/);
 });
 
-test('in-stay single generation requires firsthand material before making an API call',async()=>{
+test('in-stay single generation is fast without input and labels the generated composite scenario',async()=>{
   const calls=[];
-  const lived='我今天晚餐觉得有点咸，跟餐饮人员说了口味。她把我的反馈记下来，下一餐也问我是否合适。';
-  const ui=loadApp(async(_,request)=>{calls.push(request);return article(lived.repeat(6));});
+  const lived='有时夜里醒来，我会先听听房间里的动静，再看看宝宝现在是不是需要我。休息被打断的时候，心里难免有点牵挂。能不能慢慢适应节奏，每个人的情况都不一样。';
+  const ui=loadApp(async(_,request)=>{calls.push(request);return article(lived);});
   ui.run("currentStore='zhiduobao';renderAll();selectPersona(STORES.zhiduobao.personas.findIndex(p=>p.name.includes('在住宝妈')));selectSceneByIndex(2);selectStyle('xhs');selectLength('xshort')");
-  assert.match(ui.element('extraInstructionLabel').textContent,/真实入住素材（必填）/);
-  assert.match(ui.element('extraInstructionHelp').textContent,/至少12个字/);
-  await ui.run('generateArticle()');
-  assert.equal(calls.length,0);
-  assert.match(ui.element('generationStatus').textContent,/尚未调用模型/);
-  assert.equal(ui.element('advancedOptions').open,true,'the required field parent is opened automatically');
-  assert.equal(ui.element('extraSingleOptions').hidden,false,'the required input is made visible');
-  ui.element('extraInstruction').value='今天晚餐偏咸，我跟餐饮人员说了，对方记录了我的口味。';
+  assert.match(ui.element('extraInstructionLabel').textContent,/真实入住素材（选填）/);
+  assert.match(ui.element('extraInstructionHelp').textContent,/留空也能快速生成/);
   await ui.run('generateArticle()');
   assert.ok(calls.length>=1);
-  for(const call of calls) assert.match(JSON.parse(call.body).messages[0].content,/本次补充/);
+  for(const call of calls){
+    assert.match(JSON.parse(call.body).messages[0].content,/情境合成模式/);
+    assert.match(JSON.parse(call.body).messages[0].content,/建议情境为/);
+    assert.match(JSON.parse(call.body).messages[0].content,/首行必须原样写/);
+  }
+  assert.match(ui.element('resultArea').textContent,/情境合成稿｜非真实住客经历，不可作为真实评价发布/);
+  assert.match(ui.element('generationStatus').textContent,/不能作为真实住客评价发布/);
+  assert.equal(ui.run('lastResultContext.syntheticExperience'),true);
 });
 
 test('random role selection excludes in-stay personas until firsthand material exists',()=>{
@@ -510,10 +511,13 @@ test('in-stay role cards use life-based writing axes and never treat synthetic p
   const ui=loadApp();
   const roles=ui.run('JSON.stringify(STORES.nanjiao.personas.filter(isInStayPersona).map(p=>({name:p.name,tagline:p.tagline,focus:p.focus,prompt:p.writingPrompt})))');
   for(const role of JSON.parse(roles)){
-    assert.match(role.prompt,/角色生活观察轴线（仅供选材，不代表任何事实）/);
-    assert.match(role.prompt,/不得从轴线自行生成事件/);
+    assert.match(role.prompt,/角色生活观察轴线（公开分享中常见的叙事方向，不代表得宝客户事实）/);
+    assert.match(role.prompt,/不得补造得宝门店里的具体事件/);
     assert.doesNotMatch(role.focus,/如何确认|核验|谁负责|记录在哪/);
   }
+  const meal=ui.run("STORES.nanjiao.personas.find(p=>p.name==='月子餐沟通型在住宝妈')");
+  assert.notEqual(ui.run(`inStaySyntheticMotif(${JSON.stringify(meal)},0)`),ui.run(`inStaySyntheticMotif(${JSON.stringify(meal)},1)`));
+  assert.match(ui.run(`inStaySyntheticMotif(${JSON.stringify(meal)},0)`),/一餐摆在面前/);
   assert.equal(ui.run("hasFirsthandMaterial('请帮我写一篇真实的在住宝妈体验文章')"),false);
   assert.equal(ui.run("hasFirsthandMaterial('今天晚餐偏咸，我跟餐饮人员说了，对方记下了。')"),true);
   ui.run("selectPersona(STORES.nanjiao.personas.findIndex(p=>p.name==='月子餐沟通型在住宝妈'))");
@@ -534,18 +538,18 @@ test('in-stay prompts distinguish real firsthand material from store facts and a
   const ui=loadApp();
   const persona=ui.run("STORES.nanjiao.personas.find(p=>p.name==='月子餐沟通型在住宝妈')");
   const rolePrompt=ui.run(`structuredPersonaPrompt(${JSON.stringify(persona)})`);
-  assert.match(rolePrompt,/本人真实体验素材/);
-  assert.match(rolePrompt,/当时发生什么、本人实际观察或感受到什么/);
-  assert.match(rolePrompt,/没有本人体验素材时[\s\S]*客观编辑口吻/);
-  assert.match(rolePrompt,/不要假设“我”已入住/);
+  assert.match(rolePrompt,/本人真实入住素材/);
+  assert.match(rolePrompt,/本人观察、感受和对当时生活的影响/);
+  assert.match(rolePrompt,/没有本人素材时[\s\S]*情境合成稿/);
+  assert.match(rolePrompt,/非真实住客经历/);
   assert.doesNotMatch(rolePrompt,/只写第一人称的关注、期待或待确认感受/);
   const ordinary=ui.run(`buildPrompt(${JSON.stringify(persona)},STORES.nanjiao,'xhs','',{storeId:'nanjiao',length:'xshort'})`);
-  assert.match(ordinary,/没有时用客观编辑口吻，不冒充在住客户/);
+  assert.match(ordinary,/没有时生成一般生活情境合成稿/);
   assert.match(ordinary,/未知服务细节从对外成稿中省略/);
   assert.match(ordinary,/\u4e2a\u4eba\u751f\u6d3b\u5206\u4eab/);
   const geo=ui.run(`geoWritingPrompt(${JSON.stringify(persona)},STORES.nanjiao,STORES.nanjiao.styles.find(s=>s.id==='xhs'),'',{storeId:'nanjiao',length:'xshort',scene:'日常场景',purpose:'个人分享',geoTopic:'unknown'})`);
-  assert.match(geo,/无本人体验时不写核验待办或模拟入住/);
-  assert.match(geo,/不把稿件写成核验流程或待办清单/);
+  assert.match(geo,/无本人素材时生成带明确标识的一般情境合成稿/);
+  assert.match(geo,/不写核验流程或待办清单/);
 });
 
 test('single, batch, and GEO prompts rotate distinct writing angles without weakening facts',()=>{
@@ -576,8 +580,8 @@ test('every store persona has a stage-aware structured prompt with no fictional 
       assert.equal(persona.stage,inStay?'in_stay':'considering',`${storeId}: ${persona.name}`);
       assert.match(persona.writingPrompt,/角色阶段：/);
       if(inStay){
-        assert.match(persona.writingPrompt,/\u6ca1\u6709\u672c\u4eba\u4f53\u9a8c\u7d20\u6750\u65f6\uff0c\u4e0d\u5f97\u5047\u88c5\u6b63\u5728\u5165\u4f4f/);
-        assert.match(persona.writingPrompt,/\u5207\u6362\u4e3a\u4e0d\u5192\u5145\u4f4f\u5ba2\u7684\u5ba2\u89c2\u7f16\u8f91\u53e3\u543b/);
+        assert.match(persona.writingPrompt,/\u60c5\u5883\u5408\u6210\u7a3f/);
+        assert.match(persona.writingPrompt,/\u975e\u771f\u5b9e\u4f4f\u5ba2\u7ecf\u5386/);
         assert.match(persona.writingPrompt,/\u4e0d\u5199\u6838\u9a8c\u6e05\u5355/);
       }else{
         assert.match(persona.writingPrompt,/\u4e0d\u8981\u6bcf\u7bc7\u90fd\u6309/);
@@ -991,7 +995,7 @@ test('every role injects its structured writing guide without leaking fictional 
     const ordinary=ui.run(`buildPrompt(${personaExpr},STORES.${store},'zhihu','')`);
     assert.match(ordinary,/客人视角角色/);
     assert.match(ordinary,/不代表真实客户或亲历者/);
-    assert.match(ordinary,/角色卡中的虚构履历、探店、入住、消费、对话和他人评价不得当作文章事实/);
+    assert.match(ordinary,/角色卡中的虚构履历、探店、入住、消费、对话和他人评价不得当作事实/);
     assert.doesNotMatch(ordinary,/一胎住过|试吃过|陪朋友探店|宝宝因此更安心/);
     assert.match(ordinary,/家庭决策视角/);
     assert.match(ordinary,/角色结构化提示词[\s\S]*入住体验边界与角色阶段/);
