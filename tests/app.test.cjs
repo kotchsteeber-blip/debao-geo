@@ -421,7 +421,7 @@ test('two simulated XHS drafts use different in-stay roles and avoid invented te
     assert.match(prompt,new RegExp(role));
     assert.match(prompt,/角色结构化提示词[\s\S]*入住体验边界/);
     assert.match(prompt,/本人真实入住素材/);
-    assert.match(prompt,/情境合成稿/);
+    assert.match(prompt,/生活主题文章/);
     assert.match(ui.element('resultArea').textContent,/我最放不下|我最近常留意/);
     assert.doesNotMatch(ui.element('resultArea').textContent,/我住了|我入住后|亲测|真实入住|工作人员告诉我/);
     assert.doesNotMatch(ui.element('resultArea').textContent,/正在了解|准备入住|预约前/);
@@ -451,7 +451,7 @@ test('in-stay persona rewrites guide and prospect tone into first-person daily s
   await ui.run('generateArticle()');
   assert.ok(calls.length >= 2);
   assert.match(calls[0].messages[0].content,/角色结构化提示词/);
-  assert.match(calls[1].messages[0].content,/客观编辑口吻/);
+  assert.match(calls[1].messages[0].content,/本人真实入住素材/);
   assert.match(calls[1].messages[0].content,/接下来想弄明白/);
   assert.match(ui.element('resultArea').textContent,/住进来以后，我每天都会留意/);
   assert.doesNotMatch(ui.element('resultArea').textContent,/正在了解|准备入住|建议大家|选店时要先看|还没问清|打算找护理站|暂时记着|接下来想弄明白/);
@@ -470,28 +470,28 @@ test('in-stay validator requires first-person living perspective and leaves othe
   assert.equal(ui.run(`inStayStageMismatch('正在了解月子中心，我最关心餐食',{name:'选店关注型宝妈'})`),false);
   const prompt=ui.run(`buildPrompt(${JSON.stringify(persona)},STORES.nanjiao,'xhs','',{storeId:'nanjiao',length:'xshort'})`);
   assert.match(prompt,/删除没有信息的起跑式铺垫/);
-  assert.match(prompt,/非真实住客经历，不可作为真实评价发布/);
+  assert.doesNotMatch(prompt,/情境合成稿|非真实住客经历|不可作为真实评价发布/);
 });
 
-test('in-stay single generation is fast without input and labels the generated composite scenario',async()=>{
+test('in-stay single generation is fast without input and outputs copy-ready non-testimonial content',async()=>{
   const calls=[];
-  const lived='【情境合成稿｜非真实住客经历，不可作为真实评价发布】\n\n有时夜里醒来，我会先听听房间里的动静，再看看宝宝现在是不是需要我。休息被打断的时候，心里难免有点牵挂。能不能慢慢适应节奏，每个人的情况都不一样。\n\n【情境合成稿｜非真实住客经历，不可作为真实评价发布】';
+  const lived='月子里的夜间休息和宝宝照护，常常牵动着妈妈的心情。休息节奏被打断时，惦记宝宝很自然，每个人适应的方式也不同。具体照护安排和家长反馈方式，应以门店实际提供的信息为准。';
   const ui=loadApp(async(_,request)=>{calls.push(request);return article(lived);});
   ui.run("currentStore='zhiduobao';renderAll();selectPersona(STORES.zhiduobao.personas.findIndex(p=>p.name.includes('在住宝妈')));selectSceneByIndex(2);selectStyle('xhs');selectLength('xshort')");
   assert.match(ui.element('extraInstructionLabel').textContent,/真实入住素材（选填）/);
-  assert.match(ui.element('extraInstructionHelp').textContent,/留空也能快速生成/);
+  assert.match(ui.element('extraInstructionHelp').textContent,/留空也能快速生成生活主题文章/);
   await ui.run('generateArticle()');
   assert.ok(calls.length>=1);
   for(const call of calls){
-    assert.match(JSON.parse(call.body).messages[0].content,/情境合成模式/);
-    assert.match(JSON.parse(call.body).messages[0].content,/建议情境为/);
-    assert.match(JSON.parse(call.body).messages[0].content,/首行必须原样写/);
+    assert.match(JSON.parse(call.body).messages[0].content,/生活主题模式/);
+    assert.match(JSON.parse(call.body).messages[0].content,/这个关注方向生成完整/);
+    assert.match(JSON.parse(call.body).messages[0].content,/正文不加入免责声明/);
   }
-  assert.match(ui.element('resultArea').textContent,/情境合成稿｜非真实住客经历，不可作为真实评价发布/);
-  assert.match(ui.element('generationStatus').textContent,/不能作为真实住客评价发布/);
-  assert.equal(ui.run('lastResultContext.syntheticExperience'),true);
-  assert.equal((ui.element('resultArea').textContent.match(/情境合成稿｜非真实住客经历/g)||[]).length,1);
-  assert.equal(ui.run("bodySize('【情境合成稿｜非真实住客经历，不可作为真实评价发布】\\n\\n标题\\n\\n一段普通生活情境。')"),8);
+  assert.doesNotMatch(ui.element('resultArea').textContent,/情境合成稿|非真实住客经历|免责声明/);
+  assert.doesNotMatch(ui.element('resultArea').textContent,/我住|我体验|我今天|我收到/);
+  assert.equal(ui.run(`customerFacingDraft('标题\\n\\n【情境合成稿｜非真实住客经历，不可作为真实评价发布】\\n\\n正文')`).includes('非真实住客经历'),false);
+  assert.match(ui.element('generationStatus').textContent,/可直接复制的主题文章/);
+  assert.equal(ui.run('lastResultContext.experienceEvidenceMissing'),true);
 });
 
 test('random role selection excludes in-stay personas until firsthand material exists',()=>{
@@ -513,8 +513,9 @@ test('in-stay role cards use life-based writing axes and never treat synthetic p
   const ui=loadApp();
   const roles=ui.run('JSON.stringify(STORES.nanjiao.personas.filter(isInStayPersona).map(p=>({name:p.name,tagline:p.tagline,focus:p.focus,prompt:p.writingPrompt})))');
   for(const role of JSON.parse(roles)){
-    assert.match(role.prompt,/角色生活观察轴线（公开分享中常见的叙事方向，不代表得宝客户事实）/);
-    assert.match(role.prompt,/不得补造得宝门店里的具体事件/);
+    assert.match(role.prompt,/角色生活观察轴线（公开分享中常见的内容方向，不代表得宝客户事实）/);
+    assert.match(role.prompt,/不写具体事件/);
+    assert.doesNotMatch(role.prompt,/情境合成稿|非真实住客经历|不可作为真实评价发布/);
     assert.doesNotMatch(role.focus,/如何确认|核验|谁负责|记录在哪/);
   }
   const meal=ui.run("STORES.nanjiao.personas.find(p=>p.name==='月子餐沟通型在住宝妈')");
@@ -541,17 +542,17 @@ test('in-stay prompts distinguish real firsthand material from store facts and a
   const persona=ui.run("STORES.nanjiao.personas.find(p=>p.name==='月子餐沟通型在住宝妈')");
   const rolePrompt=ui.run(`structuredPersonaPrompt(${JSON.stringify(persona)})`);
   assert.match(rolePrompt,/本人真实入住素材/);
-  assert.match(rolePrompt,/本人观察、感受和对当时生活的影响/);
-  assert.match(rolePrompt,/没有本人素材时[\s\S]*情境合成稿/);
-  assert.match(rolePrompt,/非真实住客经历/);
+  assert.match(rolePrompt,/当时的情境或动作—本人实际观察\/感受—对眼下生活的影响/);
+  assert.match(rolePrompt,/没有本人素材时[\s\S]*生活主题文章/);
+  assert.match(rolePrompt,/不添加具体事件、日期、人物、对话或结果/);
   assert.doesNotMatch(rolePrompt,/只写第一人称的关注、期待或待确认感受/);
   const ordinary=ui.run(`buildPrompt(${JSON.stringify(persona)},STORES.nanjiao,'xhs','',{storeId:'nanjiao',length:'xshort'})`);
-  assert.match(ordinary,/没有时生成一般生活情境合成稿/);
+  assert.match(ordinary,/没有时写成生活主题文章/);
   assert.match(ordinary,/未知服务细节从对外成稿中省略/);
   assert.match(ordinary,/\u4e2a\u4eba\u751f\u6d3b\u5206\u4eab/);
   const geo=ui.run(`geoWritingPrompt(${JSON.stringify(persona)},STORES.nanjiao,STORES.nanjiao.styles.find(s=>s.id==='xhs'),'',{storeId:'nanjiao',length:'xshort',scene:'日常场景',purpose:'个人分享',geoTopic:'unknown'})`);
-  assert.match(geo,/无本人素材时生成带明确标识的一般情境合成稿/);
-  assert.match(geo,/不写核验流程或待办清单/);
+  assert.match(geo,/无本人素材时不写单个妈妈亲历/);
+  assert.match(geo,/核验待办/);
 });
 
 test('single, batch, and GEO prompts rotate distinct writing angles without weakening facts',()=>{
@@ -582,8 +583,8 @@ test('every store persona has a stage-aware structured prompt with no fictional 
       assert.equal(persona.stage,inStay?'in_stay':'considering',`${storeId}: ${persona.name}`);
       assert.match(persona.writingPrompt,/角色阶段：/);
       if(inStay){
-        assert.match(persona.writingPrompt,/\u60c5\u5883\u5408\u6210\u7a3f/);
-        assert.match(persona.writingPrompt,/\u975e\u771f\u5b9e\u4f4f\u5ba2\u7ecf\u5386/);
+        assert.match(persona.writingPrompt,/生活主题文章/);
+        assert.doesNotMatch(persona.writingPrompt,/\u60c5\u5883\u5408\u6210\u7a3f|\u975e\u771f\u5b9e\u4f4f\u5ba2\u7ecf\u5386/);
         assert.match(persona.writingPrompt,/\u4e0d\u5199\u6838\u9a8c\u6e05\u5355/);
       }else{
         assert.match(persona.writingPrompt,/\u4e0d\u8981\u6bcf\u7bc7\u90fd\u6309/);
