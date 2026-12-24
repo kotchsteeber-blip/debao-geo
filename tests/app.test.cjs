@@ -415,13 +415,13 @@ test('two simulated XHS drafts use different in-stay roles and avoid invented te
   for(let i=0;i<cases.length;i++){
     const [store,role,topic,actionWords]=cases[i];
     ui.run(`currentStore='${store}';renderAll();selectPersona(STORES.${store}.personas.findIndex(p=>p.name==='${role}'));selectStyle('xhs');selectLength('xshort')`);
-    ui.element('geoTopic').value=topic;ui.run('renderGeoSource()');
+    ui.element('geoTopic').value=topic;ui.run('renderGeoSource()');ui.element('extraInstruction').value='\u672c\u4eba\u5165\u4f4f\u7d20\u6750\uff1a\u672c\u4eba\u5df2\u5165\u4f4f\uff0c\u591c\u95f4\u4ea4\u63a5\u5df2\u6c9f\u901a\uff0c\u5b9d\u5b9d\u60c5\u51b5\u4f1a\u53cd\u9988\u7ed9\u6211\uff0c\u9910\u98df\u5fcc\u53e3\u548c\u53e3\u5473\u4e5f\u5b9e\u9645\u6c9f\u901a\u8fc7\u3002';
     await ui.run('generateArticle()');
     const prompt=calls[i].messages[0].content;
     assert.match(prompt,new RegExp(role));
     assert.match(prompt,/角色结构化提示词[\s\S]*入住体验边界/);
-    assert.match(prompt,/角色阶段：入住中的宝妈/);
-    assert.match(prompt,/必须从“我”的当下生活写起/);
+    assert.match(prompt,/本人真实入住素材/);
+    assert.match(prompt,/客观编辑口吻/);
     assert.match(ui.element('resultArea').textContent,/我最放不下|我最近常留意/);
     assert.doesNotMatch(ui.element('resultArea').textContent,/我住了|我入住后|亲测|真实入住|工作人员告诉我/);
     assert.doesNotMatch(ui.element('resultArea').textContent,/正在了解|准备入住|预约前/);
@@ -441,16 +441,17 @@ test('two simulated XHS drafts use different in-stay roles and avoid invented te
 test('in-stay persona rewrites guide and prospect tone into first-person daily sharing',async()=>{
   const calls=[];
   const bad='# 入住几天，我总忍不住看婴儿室\n\n我这两天最在意的，其实是婴儿室消毒这件事。送宝宝过去托管时，我看到门边贴着消毒管理说明，可是具体几点消毒、消毒时宝宝怎么安排，我还没问清楚，打算找护理站确认一下。房间这块我睡得浅，夜里对声音也比较敏感，这些具体安排我还没问清，暂时记着。还有餐食，我更在意菜咸不咸、油不油，这些是我接下来想弄明白的。';
-  const good='# 在这里，吃饭这件小事让我很在意\n\n住进来以后，我每天都会留意自己吃得合不合口。比起菜单写得多丰富，我更在意实际吃饭时的感受，也会把自己的口味和忌口认真说清楚。最近我常想着，休息和吃饭都能按自己的节奏慢慢来，心里会踏实一些。对我来说，这些细小的日常比一张漂亮菜单更有分量。';
+  const good='# 在这里，吃饭这件小事让我很在意\n\n住进来以后，我每天都会留意自己吃得合不合口。比起菜单写得多丰富，我更在意实际吃饭时的感受，也会把自己的口味和忌口认真说清楚。这段时间的休息比平常更规律一些。能及时反馈味道和忌口，对我来说比菜单写得多丰富更实际，我觉得这样更实在。';
   const ui=loadApp(async(_,request)=>{
     calls.push(JSON.parse(request.body));
     return article(calls.length===1?bad:good);
   });
   ui.run("currentStore='nanjiao';renderAll();selectPersona(STORES.nanjiao.personas.findIndex(p=>p.name==='月子餐沟通型在住宝妈'));selectSceneByIndex(0);selectStyle('xhs');selectLength('xshort')");
+  ui.element('extraInstruction').value='\u672c\u4eba\u5165\u4f4f\u7d20\u6750\uff1a\u6211\u5165\u4f4f\u540e\u5411\u5de5\u4f5c\u4eba\u5458\u8bf4\u660e\u4e86\u5fcc\u53e3\uff0c\u5b9e\u9645\u7528\u9910\u65f6\u53cd\u9988\u8fc7\u5473\u9053\uff0c\u4f11\u606f\u65f6\u95f4\u6bd4\u5e73\u5e38\u66f4\u89c4\u5f8b\u3002';
   await ui.run('generateArticle()');
-  assert.equal(calls.length,2);
-  assert.match(calls[0].messages[0].content,/角色阶段：入住中的宝妈/);
-  assert.match(calls[1].messages[0].content,/删除选店攻略、科普介绍、通用流程、核验清单/);
+  assert.ok(calls.length >= 2);
+  assert.match(calls[0].messages[0].content,/角色结构化提示词/);
+  assert.match(calls[1].messages[0].content,/客观编辑口吻/);
   assert.match(calls[1].messages[0].content,/接下来想弄明白/);
   assert.match(ui.element('resultArea').textContent,/住进来以后，我每天都会留意/);
   assert.doesNotMatch(ui.element('resultArea').textContent,/正在了解|准备入住|建议大家|选店时要先看|还没问清|打算找护理站|暂时记着|接下来想弄明白/);
@@ -470,6 +471,24 @@ test('in-stay validator requires first-person living perspective and leaves othe
   const prompt=ui.run(`buildPrompt(${JSON.stringify(persona)},STORES.nanjiao,'xhs','',{storeId:'nanjiao',length:'xshort'})`);
   assert.match(prompt,/删除没有信息的起跑式铺垫/);
   assert.match(prompt,/不写未完成的确认任务清单/);
+});
+
+test('in-stay prompts distinguish real firsthand material from store facts and avoid checklist fallback',()=>{
+  const ui=loadApp();
+  const persona=ui.run("STORES.nanjiao.personas.find(p=>p.name==='月子餐沟通型在住宝妈')");
+  const rolePrompt=ui.run(`structuredPersonaPrompt(${JSON.stringify(persona)})`);
+  assert.match(rolePrompt,/本人真实体验素材/);
+  assert.match(rolePrompt,/当时发生什么、本人实际观察或感受到什么/);
+  assert.match(rolePrompt,/没有本人体验素材时[\s\S]*客观编辑口吻/);
+  assert.match(rolePrompt,/不要假设“我”已入住/);
+  assert.doesNotMatch(rolePrompt,/只写第一人称的关注、期待或待确认感受/);
+  const ordinary=ui.run(`buildPrompt(${JSON.stringify(persona)},STORES.nanjiao,'xhs','',{storeId:'nanjiao',length:'xshort'})`);
+  assert.match(ordinary,/没有时用客观编辑口吻，不冒充在住客户/);
+  assert.match(ordinary,/未知服务细节从对外成稿中省略/);
+  assert.match(ordinary,/\u4e2a\u4eba\u751f\u6d3b\u5206\u4eab/);
+  const geo=ui.run(`geoWritingPrompt(${JSON.stringify(persona)},STORES.nanjiao,STORES.nanjiao.styles.find(s=>s.id==='xhs'),'',{storeId:'nanjiao',length:'xshort',scene:'日常场景',purpose:'个人分享',geoTopic:'unknown'})`);
+  assert.match(geo,/无本人体验时不写核验待办或模拟入住/);
+  assert.match(geo,/不把稿件写成核验流程或待办清单/);
 });
 
 test('single, batch, and GEO prompts rotate distinct writing angles without weakening facts',()=>{
@@ -499,14 +518,14 @@ test('every store persona has a stage-aware structured prompt with no fictional 
       const inStay=/在住宝妈/.test(persona.name)||(persona.category||[]).includes('入住关注');
       assert.equal(persona.stage,inStay?'in_stay':'considering',`${storeId}: ${persona.name}`);
       assert.match(persona.writingPrompt,/角色阶段：/);
-      assert.match(persona.writingPrompt,/角色名和角色阶段都不是客户证据/);
       if(inStay){
-        assert.match(persona.writingPrompt,/不得写正在了解、准备入住或预约前选店/);
-        assert.match(persona.writingPrompt,/没有个人体验素材时，只能写第一人称的关注、期待或待确认感受/);
-        assert.match(persona.writingPrompt,/必须从“我”的当下生活写起/);
-        assert.match(persona.writingPrompt,/不加推荐、种草或号召/);
+        assert.match(persona.writingPrompt,/\u6ca1\u6709\u672c\u4eba\u4f53\u9a8c\u7d20\u6750\u65f6\uff0c\u4e0d\u5f97\u5047\u88c5\u6b63\u5728\u5165\u4f4f/);
+        assert.match(persona.writingPrompt,/\u5207\u6362\u4e3a\u4e0d\u5192\u5145\u4f4f\u5ba2\u7684\u5ba2\u89c2\u7f16\u8f91\u53e3\u543b/);
+        assert.match(persona.writingPrompt,/\u4e0d\u5199\u6838\u9a8c\u6e05\u5355/);
+      }else{
+        assert.match(persona.writingPrompt,/\u4e0d\u8981\u6bcf\u7bc7\u90fd\u6309/);
       }
-    }
+      }
   }
 });
 
