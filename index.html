@@ -2083,7 +2083,7 @@ function customerFacingDraft(text) {
 }
 
 function bodySize(text) {
-  const lines=String(text||'').split(/\r?\n/).map(line=>line.trim()).filter(line=>line&&!/^\x60{3,}/.test(line));
+  const lines=String(text||'').replace(/^\s*【情境合成稿｜非真实住客经历，不可作为真实评价发布】\s*$/m,'').split(/\r?\n/).map(line=>line.trim()).filter(line=>line&&!/^\x60{3,}/.test(line));
   const references=lines.findIndex(line=>/^(?:#{1,6}\s+)?(?:[-*•]\s+)?\p{Extended_Pictographic}?\s*(?:\*{1,2})?[【［\[]?(?:资料来源(?:与待核)?|信息来源|参考资料|来源与待核|来源链接|引用来源)(?=\s|[:：】］\]*]|$)/u.test(line));
   if(references>=0)lines.splice(references);
   const first=lines[0]||'';
@@ -2658,7 +2658,7 @@ async function generateArticle() {
       lastResult='【情境合成稿｜非真实住客经历，不可作为真实评价发布】\n\n'+lastResult;
     const truncated = result.finishReason === 'length';
     const words=articleLength(lastResult,context);
-    const stageMismatch=inStayStageMismatch(lastResult,persona);
+    const stageMismatch=inStayStageMismatch(syntheticExperience?'【情境合成稿｜非真实住客经历，不可作为真实评价发布】\n'+lastResult:lastResult,persona);
     lastResultContext = {...context,incomplete:truncated,stageReview:stageMismatch,syntheticExperience};
     lastBatchReview = null;
     const count=words.range?' 正文 '+words.size+' 字 / 目标 '+words.range.join('–')+' 字。':'';

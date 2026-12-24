@@ -490,6 +490,7 @@ test('in-stay single generation is fast without input and labels the generated c
   assert.match(ui.element('resultArea').textContent,/情境合成稿｜非真实住客经历，不可作为真实评价发布/);
   assert.match(ui.element('generationStatus').textContent,/不能作为真实住客评价发布/);
   assert.equal(ui.run('lastResultContext.syntheticExperience'),true);
+  assert.equal(ui.run("bodySize('【情境合成稿｜非真实住客经历，不可作为真实评价发布】\\n\\n标题\\n\\n一段普通生活情境。')"),8);
 });
 
 test('random role selection excludes in-stay personas until firsthand material exists',()=>{
