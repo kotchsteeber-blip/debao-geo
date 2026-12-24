@@ -473,6 +473,45 @@ test('in-stay validator requires first-person living perspective and leaves othe
   assert.match(prompt,/不写未完成的确认任务清单/);
 });
 
+test('in-stay single generation requires firsthand material before making an API call',async()=>{
+  const calls=[];
+  const lived='我今天晚餐觉得有点咸，跟餐饮人员说了口味。她把我的反馈记下来，下一餐也问我是否合适。';
+  const ui=loadApp(async(_,request)=>{calls.push(request);return article(lived.repeat(6));});
+  ui.run("currentStore='zhiduobao';renderAll();selectPersona(STORES.zhiduobao.personas.findIndex(p=>p.name.includes('在住宝妈')));selectSceneByIndex(2);selectStyle('xhs');selectLength('xshort')");
+  assert.match(ui.element('extraInstructionLabel').textContent,/真实入住素材（必填）/);
+  assert.match(ui.element('extraInstructionHelp').textContent,/至少12个字/);
+  await ui.run('generateArticle()');
+  assert.equal(calls.length,0);
+  assert.match(ui.element('generationStatus').textContent,/尚未调用模型/);
+  ui.element('extraInstruction').value='今天晚餐偏咸，我跟餐饮人员说了，对方记录了我的口味。';
+  await ui.run('generateArticle()');
+  assert.ok(calls.length>=1);
+  for(const call of calls) assert.match(JSON.parse(call.body).messages[0].content,/本次补充/);
+});
+
+test('random role selection excludes in-stay personas until firsthand material exists',()=>{
+  const ui=loadApp();
+  for(let i=0;i<40;i++){
+    ui.run('randomPersona()');
+    assert.equal(ui.run('isInStayPersona(STORES[currentStore].personas[selectedPersona])'),false);
+  }
+  ui.element('extraInstruction').value='我今天跟餐饮人员沟通过晚餐口味，对方记下并调整了下一餐。';
+  let selectedInStay=false;
+  for(let i=0;i<200&&!selectedInStay;i++){
+    ui.run('randomPersona()');
+    selectedInStay=ui.run('isInStayPersona(STORES[currentStore].personas[selectedPersona])');
+  }
+  assert.equal(selectedInStay,true,'firsthand notes restore in-stay roles to the random pool');
+});
+
+test('in-stay validator flags brochure-style and leaked internal copy shown in user screenshot',()=>{
+  const ui=loadApp();
+  const persona=ui.run("STORES.zhiduobao.personas.find(p=>p.name.includes('在住宝妈'))");
+  const screenshotCopy='打开一份月子中心介绍，最先能划出来的是成立时间和位置。智多宝月子中心2023年成立，在番禺亚运城，中高端定位，月子套餐3万起。参观时可以当面问一句：这项服务由哪个岗位负责，写在哪份说明里。以上都是本店资料，只适用于智多宝月子中心，别套去别家门店。';
+  assert.equal(ui.run(`inStayStageMismatch(${JSON.stringify(screenshotCopy)},${JSON.stringify(persona)})`),true);
+  assert.equal(ui.run(`inStayStageMismatch('我今天晚餐偏咸，跟餐饮人员说了，对方记录了我的口味。',${JSON.stringify(persona)})`),false);
+});
+
 test('in-stay prompts distinguish real firsthand material from store facts and avoid checklist fallback',()=>{
   const ui=loadApp();
   const persona=ui.run("STORES.nanjiao.personas.find(p=>p.name==='月子餐沟通型在住宝妈')");
@@ -539,6 +578,7 @@ test('a random role and GEO contract evidence recover from an empty complete res
   ui.profile('本地模拟','https://example.test/v1','fake-only','mock-model','json');
   ui.element('shuffleFollow').checked=true;
   ui.run("randomPersona();selectLength('medium');STORES.nanjiao.promptTemplate='保留门店清楚克制的语气。'");
+  ui.element('extraInstruction').value='我今天跟餐饮人员沟通过晚餐口味，对方记下并调整了下一餐。';
   const role=ui.run('STORES.nanjiao.personas[selectedPersona].name');
   ui.element('geoTopic').value='contract';
   ui.run('renderGeoSource();fillGeoEvidence()');
@@ -719,13 +759,13 @@ test('GEO formats ground store facts and keep video requirements distinct from s
     return article(sample);
   });
   ui.element('geoTopic').value = 'care';
-  await ui.run('selectPersona(0); selectStyle("video"); generateArticle()');
+  await ui.run('selectPersona(STORES.nanjiao.personas.findIndex(p=>!isInStayPersona(p))); selectStyle("video"); generateArticle()');
   assert.match(prompts[0], /宝宝晚上和谁睡/);
   assert.match(prompts[0], /tid=18/);
   assert.match(prompts[0], /镜头、口播、字幕/);
   assert.doesNotMatch(prompts[0], /1V3|25800|文末带标签/);
   assert.deepEqual(ui.element('checkList').children.map(x => x.className), ['check-item pass', 'check-item pass']);
-  await ui.run('currentStore="debao"; selectStyle("official"); generateArticle()');
+  await ui.run('currentStore="debao"; renderAll(); selectPersona(STORES.debao.personas.findIndex(p=>!isInStayPersona(p))); selectStyle("official"); generateArticle()');
   assert.match(prompts[1], /tid=19/);
   assert.match(prompts[1], /直接回答、核对清单/);
   assert.doesNotMatch(prompts[1], /2\.5万|文末带标签/);

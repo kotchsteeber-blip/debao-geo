@@ -230,7 +230,7 @@ body{font-family:var(--font-cn)}.intro h1,.modal h3,.panel-header h2,.editor-hea
               <div class="action-row" style="margin-bottom:6px"><button class="btn btn-xs btn-outline" onclick="openModal('knowledgeModal')">管理资料</button><div class="compare-mode-selector" id="knowledgeModeSelector"></div></div>
               <div id="knowledgePickArea"></div>
             </details>
-            <div class="form-group" id="extraSingleOptions"><label for="extraInstruction">补充要求</label><textarea id="extraInstruction" placeholder="在住宝妈可填真实体验：哪顿餐合口、宝宝照护收到什么反馈、休息感受如何"></textarea><small class="field-note">只写本人或客户提供的真实细节。没有体验素材可留空，系统会省略主观体验，不会编造。</small></div>
+            <div class="form-group" id="extraSingleOptions"><label id="extraInstructionLabel" for="extraInstruction">补充要求（选填）</label><textarea id="extraInstruction" placeholder="写真实细节，例如哪顿餐、你实际吃到什么、你向谁反馈了什么"></textarea><small class="field-note" id="extraInstructionHelp">只写本人或客户提供的真实细节。其他角色可留空。</small></div>
             <div class="form-group" id="extraBatchOptions" hidden><label for="batchExtraInstruction">批量补充要求</label><textarea id="batchExtraInstruction" placeholder="适用于这一批文章"></textarea></div>
           </div>
         </details>
@@ -619,10 +619,11 @@ function inStayStageMismatch(text, persona) {
   const body=String(text||'').replace(/^\s*#.*$/gm,'');
   const prospect=/正在了解|还在了解|准备入住|打算入住|正在选店|预约前/.test(body);
   const recommendation=/建议(?:新手)?(?:妈妈|宝妈)|推荐给大家|推荐大家|如果你也在(?:看|选)|正在选月子中心的|准备选月子中心的|欢迎来(?:了解|咨询|体验)/.test(body);
-  const guideTone=/怎么选|如何选择|选店攻略|探店攻略|选月子中心.*(?:看|问)|(?:看|问)哪些地方|入住前.*(?:先看|要问)|第一步.*(?:看|问)|记得问清楚/.test(body);
+  const guideTone=/怎么选|如何选择|选店攻略|探店攻略|选月子中心.*(?:看|问)|(?:看|问)哪些地方|入住前.*(?:先看|要问)|第一步.*(?:看|问)|记得问清楚|参观时.{0,12}(?:问|核对)|到店时.{0,12}(?:问|核对)|当面问一句|需要核对|可以核对|需要确认/.test(body);
   const livedAsChecklist=/(?:还没|尚未)(?:问清|问过|确认|弄清|体验)|打算(?:找|去).{0,12}(?:问|确认|核实)|(?:暂时|先)(?:记着|记下|观察)|接下来想弄明白|需要(?:找|向).{0,12}(?:问|确认|核实)/.test(body);
+  const leakedInternal=/以上都是.{0,16}(?:本店|内部)资料|只适用于.{0,24}(?:别套|不要套|不能套)|本店内部配置|内部配置说明/.test(body);
   const firstPersonPresent=/我|我们/.test(body);
-  return prospect||recommendation||guideTone||livedAsChecklist||(!firstPersonPresent&&/住月子中心期间|入住期间|在这里住|入住后/.test(body));
+  return prospect||recommendation||guideTone||livedAsChecklist||leakedInternal||!firstPersonPresent;
 }
 function structuredPersonaPrompt(persona) {
   const focus=String(persona.focus||persona.tagline||'从家庭实际需要出发，了解月子中心的服务安排。').trim();
@@ -746,8 +747,8 @@ function buildDefaultStoreData() {
       ],
       locationVariants: ['南区公园旁','奥园对面','桥南好位置','番禺桥南地段','离南区公园很近','就在奥园旁边'],
       personas: [
-        {name:'夜间照护关注型宝妈',emoji:'🌙',tagline:'夜里谁负责照护，想把交接问清楚',focus:'夜间当班岗位、交接记录和异常通知。',style:'平实细腻，按流程讲清问题，不写亲历评价。',sellingPoints:['nurse','gankong'],category:['入住关注']},
-        {name:'月子餐沟通型宝妈',emoji:'🥣',tagline:'关心菜单、忌口和调整办法',focus:'当期菜单、忌口登记、反馈渠道和餐食调整条件。',style:'自然有生活感，不写试吃感受或服务效果。',sellingPoints:['meal'],category:['入住关注']},
+        {name:'夜间照护关注型宝妈',emoji:'🌙',tagline:'夜里谁负责照护，想把交接问清楚',focus:'夜间当班岗位、交接记录和异常通知。',style:'平实细腻，按流程讲清问题，不写亲历评价。',sellingPoints:['nurse','gankong'],category:['照护关注']},
+        {name:'月子餐沟通型宝妈',emoji:'🥣',tagline:'关心菜单、忌口和调整办法',focus:'当期菜单、忌口登记、反馈渠道和餐食调整条件。',style:'自然有生活感，不写试吃感受或服务效果。',sellingPoints:['meal'],category:['生活关注']},
         {name:'预算协商型二胎宝妈',emoji:'🧾',tagline:'想在签约前把费用和范围谈明白',focus:'家庭预算、套餐包含、另收费、改期和退款条款。',style:'直接克制，按书面条款逐项说明。',sellingPoints:['price','chankang'],category:['决策型']},
         {name:'首次选店关注型宝妈',emoji:'📝',tagline:'第一次了解月子中心，先理清关键问题',focus:'护理安排、家庭需求、合同与参观时可核实的事项。',style:'像实际做功课，避免假装已有结论。',sellingPoints:['nurse','price','gankong'],category:['决策型']},
         ...buildCommonPersonas('nanjiao')      ],
@@ -1202,6 +1203,7 @@ function renderAll() {
   renderStoreSwitch();
   renderPersonaFilters();
   renderCoreOptions();
+  renderInStayMaterialField();
   renderOptionalSummary();
   renderCompetitorList();
   renderKnowledgeConfig();
@@ -1608,6 +1610,26 @@ function selectPersona(idx) {
   selectedSellingPoints = Array.isArray(persona.sellingPoints) ? persona.sellingPoints.slice(0, 3) : [];
   renderPersonaList();
   renderSellingPointChips();
+  renderInStayMaterialField();
+}
+function renderInStayMaterialField() {
+  const persona=STORES[currentStore]?.personas[selectedPersona ?? -1];
+  const required=isInStayPersona(persona);
+  const label=document.getElementById('extraInstructionLabel');
+  const help=document.getElementById('extraInstructionHelp');
+  const field=document.getElementById('extraInstruction');
+  if(!label||!help||!field)return;
+  label.textContent=required?'真实入住素材（必填）':'补充要求（选填）';
+  help.textContent=required
+    ? '请写这次真实发生的一件事，以及你实际看到、吃到、听到或说过什么。至少12个字。只有门店介绍、卖点或选题时，系统会阻止生成，避免把资料写成你的亲身经历。'
+    : '只写本人或客户提供的真实细节。其他角色可留空。';
+  field.placeholder=required
+    ? '例如：今天晚餐偏咸，我跟餐饮人员说了，对方记录了我的口味。只写确实发生的事。'
+    : '写本次补充要求或已核实事实';
+  field.setAttribute('aria-required',String(required));
+}
+function hasFirsthandMaterial(value) {
+  return String(value||'').replace(/\s/g,'').length>=12;
 }
 function selectScene(s) { selectedScene = selectedScene === s ? null : s; renderSceneChips(); }
 function selectPurpose(p) { selectedPurpose = selectedPurpose === p ? null : p; renderPurposeChips(); }
@@ -1761,7 +1783,8 @@ function toggleSellingPoint(id) {
   renderSellingPointChips();
 }
 function randomPersona() {
-  const indices = visiblePersonaIndices();
+  const firsthand=hasFirsthandMaterial(document.getElementById('extraInstruction')?.value);
+  const indices = visiblePersonaIndices().filter(index=>firsthand||!isInStayPersona(STORES[currentStore].personas[index]));
   if (indices.length === 0) { showToast('当前筛选下没有可选择的角色'); return; }
   const index = indices[Math.floor(Math.random() * indices.length)];
   selectPersona(index);
@@ -2547,13 +2570,22 @@ async function generateArticle() {
     showToast(!persona ? '请先选择一个角色' : '请选择写作场景');
     return;
   }
+  const firsthand=document.getElementById('extraInstruction').value.trim();
+  if(isInStayPersona(persona)&&!hasFirsthandMaterial(firsthand)){
+    renderInStayMaterialField();
+    document.getElementById('extraInstruction').focus?.();
+    document.getElementById('extraInstruction').scrollIntoView?.({block:'center',behavior:'smooth'});
+    showToast('在住妈妈口吻需要真实入住素材。请先写一件已发生的事，至少12个字。');
+    setStatus('generationStatus','尚未调用模型。补充真实入住细节后再生成，不能用门店资料代替个人体验。');
+    return;
+  }
   const job = beginGeneration('single', context);
   if (!job) return;
   let frame = 0;
   let latestText = '';
   try {
     const variationIndex=nextWritingVariationIndex();
-    const prompt = buildPrompt(persona, context.store, context.style, document.getElementById('extraInstruction').value.trim(), {...context,variationIndex});
+    const prompt = buildPrompt(persona, context.store, context.style, firsthand, {...context,variationIndex});
     const result = await requestSizedArticle(job,context,{prompt,persona},{
       maxRepairs:context.style==='video'?1:2,
       onStatus: state => setStatus('generationStatus', statusText(state)),
@@ -2608,14 +2640,20 @@ async function generateBatch() {
     showToast('⚠️ 批量生成需要至少一个角色和一个场景');
     return;
   }
-  const job = beginGeneration('batch', context);
-  if (!job) return;
   const count = [5, 10, 15].includes(selectedBatchCount) ? selectedBatchCount : 5;
   const extra = document.getElementById('batchExtraInstruction').value.trim();
+  const eligiblePersonas=extra.length>=12?store.personas:store.personas.filter(persona=>!isInStayPersona(persona));
+  if(!eligiblePersonas.length){
+    showToast('批量选择到在住妈妈角色，请在“批量补充要求”写入至少12字真实入住素材后再生成。');
+    document.getElementById('batchExtraInstruction').focus();
+    return;
+  }
+  const job = beginGeneration('batch', context);
+  if (!job) return;
   const variationStart=reserveWritingVariations(count);
   try {
     // Capture the plan before sending any requests so edits and store switching affect only future runs.
-    const pool = [...store.personas];
+    const pool = [...eligiblePersonas];
     let available = [...pool];
     const tasks = Array.from({ length: count }, (_, index) => {
       if (!available.length) available = [...pool];
