@@ -1646,6 +1646,11 @@ function selectPersona(idx) {
   renderPersonaList();
   renderSellingPointChips();
   renderInStayMaterialField();
+  if(isInStayPersona(persona)){
+    const advanced=document.getElementById('advancedOptions');
+    if(advanced)advanced.open=true;
+    document.getElementById('extraSingleOptions').hidden=false;
+  }
 }
 function renderInStayMaterialField() {
   const persona=STORES[currentStore]?.personas[selectedPersona ?? -1];
@@ -2611,6 +2616,9 @@ async function generateArticle() {
   const firsthand=document.getElementById('extraInstruction').value.trim();
   if(isInStayPersona(persona)&&!hasFirsthandMaterial(firsthand)){
     renderInStayMaterialField();
+    const advanced=document.getElementById('advancedOptions');
+    if(advanced)advanced.open=true;
+    document.getElementById('extraSingleOptions').hidden=false;
     document.getElementById('extraInstruction').focus?.();
     document.getElementById('extraInstruction').scrollIntoView?.({block:'center',behavior:'smooth'});
     showToast('在住妈妈口吻需要真实入住素材。请先写一件已发生的事，至少12个字。');

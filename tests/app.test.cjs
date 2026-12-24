@@ -483,6 +483,8 @@ test('in-stay single generation requires firsthand material before making an API
   await ui.run('generateArticle()');
   assert.equal(calls.length,0);
   assert.match(ui.element('generationStatus').textContent,/尚未调用模型/);
+  assert.equal(ui.element('advancedOptions').open,true,'the required field parent is opened automatically');
+  assert.equal(ui.element('extraSingleOptions').hidden,false,'the required input is made visible');
   ui.element('extraInstruction').value='今天晚餐偏咸，我跟餐饮人员说了，对方记录了我的口味。';
   await ui.run('generateArticle()');
   assert.ok(calls.length>=1);
@@ -516,6 +518,8 @@ test('in-stay role cards use life-based writing axes and never treat synthetic p
   assert.equal(ui.run("hasFirsthandMaterial('今天晚餐偏咸，我跟餐饮人员说了，对方记下了。')"),true);
   ui.run("selectPersona(STORES.nanjiao.personas.findIndex(p=>p.name==='月子餐沟通型在住宝妈'))");
   assert.match(ui.element('extraInstructionHelp').textContent,/一顿你实际吃过的餐/);
+  assert.equal(ui.element('advancedOptions').open,true);
+  assert.equal(ui.element('extraSingleOptions').hidden,false);
 });
 
 test('in-stay validator flags brochure-style and leaked internal copy shown in user screenshot',()=>{
