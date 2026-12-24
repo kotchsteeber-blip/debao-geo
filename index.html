@@ -625,12 +625,37 @@ function inStayStageMismatch(text, persona) {
   const firstPersonPresent=/我|我们/.test(body);
   return prospect||recommendation||guideTone||livedAsChecklist||leakedInternal||!firstPersonPresent;
 }
+const IN_STAY_ROLE_GUIDES={
+  '夜间照护关注型在住宝妈':'生活观察轴线：夜里某次醒来、喂养、需要休息或接回宝宝时，本人当时的状态和实际发生的照护衔接。写生活被怎样影响，不写排班审计或“谁负责、记录在哪”。',
+  '月子餐沟通型在住宝妈':'生活观察轴线：一顿实际吃过的餐、当时的口味/食量/忌口感受，以及本人是否真的提出过调整、后来实际如何。没有餐食素材就不要写菜单、试吃、反馈或效果。',
+  '护士交接观察型在住宝妈':'生活观察轴线：本人某次实际收到的宝宝近况、一次亲自参与的交接，或某个照护细节怎样影响当时的安心与休息。不要把记录规范或岗位说明编成亲历。',
+  '家属协同型在住宝妈':'生活观察轴线：伴侣或家人某次真实探访、接送、沟通或分担，及其对本人当下生活的影响。没有家属素材时不补写对话、探访制度或家庭感受。',
+  '入住细节观察型宝妈':'生活观察轴线：本人确实使用过的房间/公共区域细节，例如一次休息、洗护或动线体验。没有现场细节时不写噪音、清洁、采光或舒适度评价。',
+  '入住细节观察型在住宝妈':'生活观察轴线：本人确实使用过的房间/公共区域细节，例如一次休息、洗护或动线体验。没有现场细节时不写噪音、清洁、采光或舒适度评价。',
+  '服务沟通记录型在住宝妈':'生活观察轴线：本人某次提出需求后实际经历的回应过程，以及结果对当天照护或休息的影响。不得把“应该如何反馈”写成自己已经沟通过。',
+};
+const IN_STAY_ROLE_INPUT_HINTS={
+  '夜间照护关注型在住宝妈':'这次夜里实际发生了什么？你当时在休息、喂养还是接收宝宝情况？',
+  '月子餐沟通型在住宝妈':'写一顿你实际吃过的餐，以及你当时的口味感受或真实反馈。',
+  '护士交接观察型在住宝妈':'写一次你确实收到的宝宝近况，或你实际参与的一次照护衔接。',
+  '家属协同型在住宝妈':'写一次真实探访、接送或家人分担，以及它对你当时生活的影响。',
+  '入住细节观察型宝妈':'写一个你实际使用房间或公共区域的片段，说明具体做了什么。',
+  '入住细节观察型在住宝妈':'写一个你实际使用房间或公共区域的片段，说明具体做了什么。',
+  '服务沟通记录型在住宝妈':'写一次你确实提出需求的过程，以及实际收到的回应和结果。',
+};
+function inStayRoleGuide(persona){
+  if(!isInStayPersona(persona))return '';
+  const name=String(persona?.name||'');
+  const guide=IN_STAY_ROLE_GUIDES[name]||'生活观察轴线：从本人已经发生的一件小事、当时的具体感受及对当天生活的影响展开。只用用户提供的本人经历，不补全空白。';
+  return '角色生活观察轴线（仅供选材，不代表任何事实）：'+guide+' 轴线是提问方向，不是经历素材。不得从轴线自行生成事件、人名、日期、对话、服务结果或情绪变化。';
+}
 function structuredPersonaPrompt(persona) {
   const focus=String(persona.focus||persona.tagline||'从家庭实际需要出发，了解月子中心的服务安排。').trim();
   const style=String(persona.style||'自然、克制、表达清楚。').trim();
   return [
     '角色用途：借用此角色的关注重点和表达习惯，不扮演具体客户，也不把人设履历写进正文。',
     '关注重点：'+focus,
+    inStayRoleGuide(persona),
     isInStayPersona(persona)
       ? '叙述结构：先查找本次素材中可明确归属本人、已实际发生的入住事件。存在时，从一件具体小事切入，按“当时的情境或动作—本人真实观察/感受—对眼下生活的影响”自然展开，再以有限的个人感受收尾。材料只支持一两处细节时就写一两处，不拼成完整服务体验，不强求冲突、转折或情绪高潮。全文从“我”的生活出发，不站到顾问位置，不讲“宝妈应该如何”，不整理通用选店标准，不写核验清单、转介绍或号召。若输入只有门店资料、选题或公开信息而无本人入住素材，切换为不冒充住客的客观编辑口吻，仅写资料支持的事实；不要假设“我”已入住，也不要用待确认事项伪装成体验。'
       : '叙述结构：按角色关注重点、选题和本次表达变化选择合适的开篇与信息顺序，可以从家庭情境、具体问题、已有事实或一个决定开始。不要每篇都按“提出顾虑—解释原因—列核对项—给建议”的顺序写；不是所有内容都需要核对清单、适用结论或行动号召。不同文章可调整重点、段落长短和收尾方式，但只写当前材料支持的内容。',
@@ -673,11 +698,21 @@ function normalizePersonaLibrary(personas) {
       '入住细节观察型宝妈':'关注房间使用、公共区域、噪音和清洁安排，并区分现场材料和推测。',
       '服务沟通记录型在住宝妈':'关注反馈入口、负责岗位、回应时间和处理结果如何记录。',
     };
-    const focus=String(original.focus||focusByName[name]||(suspect?'关注服务细节、费用边界和核验方式。':original.tagline)||'关注服务范围、沟通方式和家庭实际需要。').trim();
+    const stayIdentity={
+      '夜间照护关注型在住宝妈':{tagline:'夜里宝宝醒来时，我当时经历了什么',focus:'围绕本人某晚实际经历的醒来、喂养、休息或照护衔接，以及这件事怎样影响当时状态。',style:'从当晚一件真实小事写起，像在回想自己的日常，不讲排班制度，不代替门店作保证。'},
+      '月子餐沟通型在住宝妈':{tagline:'一顿饭合不合口，反馈有没有落地',focus:'围绕本人实际吃过的一顿饭、当时感受和确实发生的餐食沟通。',style:'用自己的食量、口味或当时的小反应说话，不背菜单，不写未经提供的餐食评价或效果。'},
+      '护士交接观察型在住宝妈':{tagline:'宝宝的情况，我当时是怎么知道的',focus:'围绕本人确实收到的一次宝宝近况反馈、实际参与的照护衔接和当时感受。',style:'写清自己看到或听到的细节，不写岗位流程说明，不把记录要求包装成亲历。'},
+      '家属协同型在住宝妈':{tagline:'家里人来时，我的月子日常怎么变化',focus:'围绕本人和家人确实发生的一次探访、接送、沟通或分担。',style:'保留家庭生活感，只写素材里真实出现的关系和动作，不代写家人评价或对话。'},
+      '入住细节观察型宝妈':{tagline:'住进去后，哪些小细节影响了休息',focus:'围绕本人实际用过的房间或公共区域，以及一件真实影响休息、洗护或日常便利的小事。',style:'从具体使用感受出发，不写探店路线、设施清单或未经提供的环境评价。'},
+      '服务沟通记录型在住宝妈':{tagline:'我那次开口说了什么，后来怎么样',focus:'围绕本人确实提出的一次需求、实际收到的回应及其对当天生活的影响。',style:'写自己的表达和实际结果，不补写工作人员台词，不把流程介绍写成沟通经历。'},
+    };
+    const isStay=/在住宝妈/.test(name)||categories.includes('入住关注');
+    const stay=stayIdentity[name];
+    const focus=String(stay?.focus||original.focus||focusByName[name]||(suspect?'关注服务细节、费用边界和核验方式。':original.tagline)||'关注服务范围、沟通方式和家庭实际需要。').trim();
     const safeTaglines={'番禺土著':'关心交通、探访和本地家庭的实际安排。','广东吃货宝妈':'先了解菜单、口味选择和忌口登记。'};
-    const persona={...original,name,stage:/在住宝妈/.test(name)||categories.includes('入住关注')?'in_stay':'considering',category:categories.filter(tag=>!/地域|省内|省外|新广州人/.test(String(tag))),focus,
-      tagline:safeTaglines[name]||(suspect?focus:String(original.tagline||focus)),
-      style:suspect?'以当前问题为主，语气自然克制，不引用个人经历。':String(original.style||'自然、克制、表达清楚。'),bio:''};
+    const persona={...original,name,stage:isStay?'in_stay':'considering',category:categories.filter(tag=>!/地域|省内|省外|新广州人/.test(String(tag))),focus,
+      tagline:stay?.tagline||safeTaglines[name]||(suspect?focus:String(original.tagline||focus)),
+      style:stay?.style||(suspect?'以当前问题为主，语气自然克制，不引用个人经历。':String(original.style||'自然、克制、表达清楚。')),bio:''};
     persona.writingPrompt=structuredPersonaPrompt(persona);
     kept.push(persona);
   }
@@ -1621,7 +1656,7 @@ function renderInStayMaterialField() {
   if(!label||!help||!field)return;
   label.textContent=required?'真实入住素材（必填）':'补充要求（选填）';
   help.textContent=required
-    ? '请写这次真实发生的一件事，以及你实际看到、吃到、听到或说过什么。至少12个字。只有门店介绍、卖点或选题时，系统会阻止生成，避免把资料写成你的亲身经历。'
+    ? (IN_STAY_ROLE_INPUT_HINTS[persona?.name]||'请写这次真实发生的一件事，以及你实际看到、吃到、听到或说过什么。')+' 至少12个字。只写事实，不确定的部分留空。门店介绍、卖点或选题不能代替个人经历。系统无法验证经历真假，请勿填入虚构素材。'
     : '只写本人或客户提供的真实细节。其他角色可留空。';
   field.placeholder=required
     ? '例如：今天晚餐偏咸，我跟餐饮人员说了，对方记录了我的口味。只写确实发生的事。'
@@ -1629,7 +1664,10 @@ function renderInStayMaterialField() {
   field.setAttribute('aria-required',String(required));
 }
 function hasFirsthandMaterial(value) {
-  return String(value||'').replace(/\s/g,'').length>=12;
+  const text=String(value||'').replace(/\s/g,'');
+  const firstPerson=/我|我们|本人/.test(text);
+  const eventCue=/今天|昨天|昨晚|刚才|当时|那天|上次|这顿|那顿|这一晚|入住第?\d+天|刚入住|入住后|住进来|吃到|说了|收到|看到|听到|问了|记录|调整|探望|按铃|接过|醒来|沟通过|反馈过|用餐时|吃饭时/.test(text);
+  return text.length>=12&&firstPerson&&eventCue;
 }
 function selectScene(s) { selectedScene = selectedScene === s ? null : s; renderSceneChips(); }
 function selectPurpose(p) { selectedPurpose = selectedPurpose === p ? null : p; renderPurposeChips(); }

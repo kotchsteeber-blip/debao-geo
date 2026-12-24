@@ -415,7 +415,7 @@ test('two simulated XHS drafts use different in-stay roles and avoid invented te
   for(let i=0;i<cases.length;i++){
     const [store,role,topic,actionWords]=cases[i];
     ui.run(`currentStore='${store}';renderAll();selectPersona(STORES.${store}.personas.findIndex(p=>p.name==='${role}'));selectStyle('xhs');selectLength('xshort')`);
-    ui.element('geoTopic').value=topic;ui.run('renderGeoSource()');ui.element('extraInstruction').value='\u672c\u4eba\u5165\u4f4f\u7d20\u6750\uff1a\u672c\u4eba\u5df2\u5165\u4f4f\uff0c\u591c\u95f4\u4ea4\u63a5\u5df2\u6c9f\u901a\uff0c\u5b9d\u5b9d\u60c5\u51b5\u4f1a\u53cd\u9988\u7ed9\u6211\uff0c\u9910\u98df\u5fcc\u53e3\u548c\u53e3\u5473\u4e5f\u5b9e\u9645\u6c9f\u901a\u8fc7\u3002';
+    ui.element('geoTopic').value=topic;ui.run('renderGeoSource()');ui.element('extraInstruction').value='我今天实际住在这里，夜间交接已经和当班人员沟通过，宝宝情况会反馈给我，餐食忌口和口味也实际沟通过。';
     await ui.run('generateArticle()');
     const prompt=calls[i].messages[0].content;
     assert.match(prompt,new RegExp(role));
@@ -502,6 +502,20 @@ test('random role selection excludes in-stay personas until firsthand material e
     selectedInStay=ui.run('isInStayPersona(STORES[currentStore].personas[selectedPersona])');
   }
   assert.equal(selectedInStay,true,'firsthand notes restore in-stay roles to the random pool');
+});
+
+test('in-stay role cards use life-based writing axes and never treat synthetic prompts as evidence',()=>{
+  const ui=loadApp();
+  const roles=ui.run('JSON.stringify(STORES.nanjiao.personas.filter(isInStayPersona).map(p=>({name:p.name,tagline:p.tagline,focus:p.focus,prompt:p.writingPrompt})))');
+  for(const role of JSON.parse(roles)){
+    assert.match(role.prompt,/角色生活观察轴线（仅供选材，不代表任何事实）/);
+    assert.match(role.prompt,/不得从轴线自行生成事件/);
+    assert.doesNotMatch(role.focus,/如何确认|核验|谁负责|记录在哪/);
+  }
+  assert.equal(ui.run("hasFirsthandMaterial('请帮我写一篇真实的在住宝妈体验文章')"),false);
+  assert.equal(ui.run("hasFirsthandMaterial('今天晚餐偏咸，我跟餐饮人员说了，对方记下了。')"),true);
+  ui.run("selectPersona(STORES.nanjiao.personas.findIndex(p=>p.name==='月子餐沟通型在住宝妈'))");
+  assert.match(ui.element('extraInstructionHelp').textContent,/一顿你实际吃过的餐/);
 });
 
 test('in-stay validator flags brochure-style and leaked internal copy shown in user screenshot',()=>{
