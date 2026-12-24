@@ -475,7 +475,7 @@ test('in-stay validator requires first-person living perspective and leaves othe
 
 test('in-stay single generation is fast without input and labels the generated composite scenario',async()=>{
   const calls=[];
-  const lived='有时夜里醒来，我会先听听房间里的动静，再看看宝宝现在是不是需要我。休息被打断的时候，心里难免有点牵挂。能不能慢慢适应节奏，每个人的情况都不一样。';
+  const lived='【情境合成稿｜非真实住客经历，不可作为真实评价发布】\n\n有时夜里醒来，我会先听听房间里的动静，再看看宝宝现在是不是需要我。休息被打断的时候，心里难免有点牵挂。能不能慢慢适应节奏，每个人的情况都不一样。\n\n【情境合成稿｜非真实住客经历，不可作为真实评价发布】';
   const ui=loadApp(async(_,request)=>{calls.push(request);return article(lived);});
   ui.run("currentStore='zhiduobao';renderAll();selectPersona(STORES.zhiduobao.personas.findIndex(p=>p.name.includes('在住宝妈')));selectSceneByIndex(2);selectStyle('xhs');selectLength('xshort')");
   assert.match(ui.element('extraInstructionLabel').textContent,/真实入住素材（选填）/);
@@ -490,6 +490,7 @@ test('in-stay single generation is fast without input and labels the generated c
   assert.match(ui.element('resultArea').textContent,/情境合成稿｜非真实住客经历，不可作为真实评价发布/);
   assert.match(ui.element('generationStatus').textContent,/不能作为真实住客评价发布/);
   assert.equal(ui.run('lastResultContext.syntheticExperience'),true);
+  assert.equal((ui.element('resultArea').textContent.match(/情境合成稿｜非真实住客经历/g)||[]).length,1);
   assert.equal(ui.run("bodySize('【情境合成稿｜非真实住客经历，不可作为真实评价发布】\\n\\n标题\\n\\n一段普通生活情境。')"),8);
 });
 

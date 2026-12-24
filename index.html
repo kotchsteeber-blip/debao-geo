@@ -2081,6 +2081,11 @@ function customerFacingDraft(text) {
   if(start>=0)lines.splice(start);
   return lines.filter(line=>!/^\s*(?:[-*•]\s*)?(?:位置线索|门店提供的内部配置|本店内部资料)\s*[:：]/u.test(line)).join('\n').trimEnd();
 }
+const SYNTHETIC_EXPERIENCE_NOTICE='【情境合成稿｜非真实住客经历，不可作为真实评价发布】';
+function normalizeSyntheticExperienceDraft(text){
+  const cleaned=customerFacingDraft(text).split(SYNTHETIC_EXPERIENCE_NOTICE).join('').trim();
+  return SYNTHETIC_EXPERIENCE_NOTICE+(cleaned?'\n\n'+cleaned:'');
+}
 
 function bodySize(text) {
   const lines=String(text||'').replace(/^\s*【情境合成稿｜非真实住客经历，不可作为真实评价发布】\s*$/m,'').split(/\r?\n/).map(line=>line.trim()).filter(line=>line&&!/^\x60{3,}/.test(line));
@@ -2417,7 +2422,7 @@ function saveDraft() {
   try {
     localStorage.setItem(DRAFT_KEY, JSON.stringify({
       text: lastResult, storeId: context.storeId, style: context.style, length: context.length,
-      skipChecks: Boolean(context.skipChecks), incomplete: Boolean(context.incomplete), geoTopic: Object.hasOwn(GEO_TOPICS,context.geoTopic)?context.geoTopic:'',
+      skipChecks: Boolean(context.skipChecks), incomplete: Boolean(context.incomplete), syntheticExperience:Boolean(context.syntheticExperience), geoTopic: Object.hasOwn(GEO_TOPICS,context.geoTopic)?context.geoTopic:'',
       geoSource: Boolean(context.geoTopic || context.geoEvidence), savedAt: new Date().toISOString(),
       entries: batch?.tasks.map(({ header, status, text, error }) => ({ header, status, text:customerFacingDraft(text), error })),
     }));
@@ -2436,7 +2441,7 @@ function restoreDraft() {
       storeId, store,
       style: store.styles.some(item => item.id === draft.style) ? draft.style : selectedStyle,
       length: store.lengths.some(item => item.id === draft.length) ? draft.length : selectedLength,
-      skipChecks: Boolean(draft.skipChecks), incomplete: Boolean(draft.incomplete || draft.skipChecks),
+      skipChecks: Boolean(draft.skipChecks), incomplete: Boolean(draft.incomplete || draft.skipChecks), syntheticExperience:Boolean(draft.syntheticExperience),
       geoTopic:Object.hasOwn(GEO_TOPICS,draft.geoTopic)?draft.geoTopic:'', geoSource: Boolean(draft.geoSource),
     };
     lastResult = customerFacingDraft(draft.text);
@@ -2653,12 +2658,10 @@ async function generateArticle() {
         setStatus('generationStatus',reason+(empty?' 正在用同一模型尝试完整响应，保留选题和证据…':' 正在第 '+attempt+' 次自动校准…'));
       },
     });
-    lastResult = customerFacingDraft(result.text);
-    if(syntheticExperience&&!lastResult.startsWith('【情境合成稿｜非真实住客经历，不可作为真实评价发布】'))
-      lastResult='【情境合成稿｜非真实住客经历，不可作为真实评价发布】\n\n'+lastResult;
+    lastResult = syntheticExperience?normalizeSyntheticExperienceDraft(result.text):customerFacingDraft(result.text);
     const truncated = result.finishReason === 'length';
     const words=articleLength(lastResult,context);
-    const stageMismatch=inStayStageMismatch(syntheticExperience?'【情境合成稿｜非真实住客经历，不可作为真实评价发布】\n'+lastResult:lastResult,persona);
+    const stageMismatch=inStayStageMismatch(lastResult,persona);
     lastResultContext = {...context,incomplete:truncated,stageReview:stageMismatch,syntheticExperience};
     lastBatchReview = null;
     const count=words.range?' 正文 '+words.size+' 字 / 目标 '+words.range.join('–')+' 字。':'';
@@ -2907,7 +2910,7 @@ function auditOriginal() {
   const channel=['gzh','xhs'].includes(context?.style)?context.style:'other';
   const draft=(title,text,incomplete)=>{
     const words=articleLength(text,context);
-    return {title,text,incomplete,lengthIssue:words.outside?'篇幅未达标。当前正文 '+words.size+' 字，要求 '+words.range.join('–')+' 字。'+lengthDifference(words)+'。':''};
+    return {title,text,incomplete:Boolean(incomplete||context?.syntheticExperience),syntheticExperience:Boolean(context?.syntheticExperience),lengthIssue:words.outside?'篇幅未达标。当前正文 '+words.size+' 字，要求 '+words.range.join('–')+' 字。'+lengthDifference(words)+'。':''};
   };
   const drafts=lastBatchReview?.tasks.filter(task=>task.text).map(task=>
     draft(task.header.replace(/^## /,'')+' · '+BATCH_LABELS[task.status],task.text,['truncated','partial'].includes(task.status))
@@ -2936,6 +2939,7 @@ function drawAudit() {
     decision.setAttribute('role','status');
     const match=DebaoEditorial.publishPreflight(item.text,channel,{incomplete:item.incomplete});
     if(item.lengthIssue){match.fixes.unshift(item.lengthIssue);match.status='revise';}
+    if(item.syntheticExperience){match.fixes.unshift('情境合成稿不是住客真实体验，不能作为真实客户评价发布。请改用有来源支持的事实稿，或取得真实住客授权素材。');match.status='revise';}
     const titles={revise:'先修改 · 建议暂缓提交',verify:'待核实 · 核对清单后再提交',ready:'可提交平台审核 · 已完成自查'};
     const confirm=document.createElement('input');
     confirm.type='checkbox';
@@ -3006,6 +3010,7 @@ function copyResult() {
   if (activeGeneration) { showToast('请等待任务结束或先停止生成'); return; }
   if (!lastResult) { showToast('⚠️ 还没有生成结果'); return; }
   copyText(customerFacingDraft(lastResult));
+  if(lastResultContext?.syntheticExperience)showToast('已复制情境稿，开头标识不可移除后冒充真实住客评价。');
 }
 function downloadResult(includeAll = false) {
   if (activeGeneration) { showToast('请等待任务结束或先停止生成'); return; }
@@ -3018,8 +3023,8 @@ function downloadResult(includeAll = false) {
   const a = document.createElement('a');
   a.href = url;
   const draftOnly=lastResultContext?.incomplete||articleLength(text,lastResultContext).outside;
-  a.download = `得宝${store.name}_${store.styles.find(s=>s.id===style).platform}_${batch?(includeAll?'批次全记录_':'批量完整稿_'):draftOnly?'待修改稿_':''}${new Date().toISOString().slice(0,10)}.md`;
-  a.click(); URL.revokeObjectURL(url); showToast('💾 已下载');
+  a.download = `得宝${store.name}_${store.styles.find(s=>s.id===style).platform}_${batch?(includeAll?'批次全记录_':'批量完整稿_'):lastResultContext?.syntheticExperience?'情境稿_':draftOnly?'待修改稿_':''}${new Date().toISOString().slice(0,10)}.md`;
+  a.click(); URL.revokeObjectURL(url); showToast(lastResultContext?.syntheticExperience?'💾 已下载情境稿，文件内保留非真实体验标识':'💾 已下载');
 }
 function regenerate() {
   if (lastGenerationMode === 'batch') return generateBatch();
